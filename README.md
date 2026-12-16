@@ -73,6 +73,8 @@ Vitest runs deterministic simulation and economy checks. The Playwright suite us
 
 ## Deploy
 
+[Play Road Fury on GitHub Pages](https://qaradicalloop.github.io/Road-Fury/). Pushes to `main` run `.github/workflows/pages.yml`, which builds the project and publishes only `dist`. Use `npm run build:pages` for the `/Road-Fury/` base path. The regular `npm run build` still targets the domain root.
+
 Serve the contents of dist at the root of an HTTPS static site. Retain all asset filenames, subdirectories and license notices. Serve JavaScript modules as JavaScript, .wasm as application/wasm, .ktx2 as image/ktx2 and .glb as model/gltf-binary. Allow same-origin asset requests and blob workers for texture transcoding. Do not open index.html via file URLs. Use `npm exec vite preview -- --host 127.0.0.1` to inspect the production build locally. No backend, external CDN, secrets or paid service is required.
 
 ## Architecture

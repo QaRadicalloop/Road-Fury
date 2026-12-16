@@ -44,6 +44,7 @@ export const shadow = () => {
 };
 export let shade: T.Texture, glow: T.Texture;
 export async function assets(gl: T.WebGLRenderer) {
+  const base = import.meta.env.BASE_URL;
   const embedded = (window as Window & { roadAssets?: Record<string, string> })
     .roadAssets;
   if (embedded)
@@ -53,13 +54,13 @@ export async function assets(gl: T.WebGLRenderer) {
   const tex = new T.TextureLoader(),
     loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const kt = new KTX2Loader()
-    .setTranscoderPath("/basis/")
+    .setTranscoderPath(base + "basis/")
     .setWorkerLimit(2)
     .detectSupport(gl);
   const texture = async (name: string, srgb = false) => {
     const t = await kt
-      .loadAsync("/assets/" + name + ".ktx2")
-      .catch(() => tex.loadAsync("/assets/" + name + ".jpg"));
+      .loadAsync(base + "assets/" + name + ".ktx2")
+      .catch(() => tex.loadAsync(base + "assets/" + name + ".jpg"));
     t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
@@ -71,31 +72,33 @@ export async function assets(gl: T.WebGLRenderer) {
   glow = gradient("#ffffff");
   await Promise.all([
     initPhysics().then(ready),
-    tex.loadAsync("/assets/pine.png").then((t) => {
+    tex.loadAsync(base + "assets/pine.png").then((t) => {
       pine = t;
       pine.colorSpace = T.SRGBColorSpace;
       pine.anisotropy = 4;
       ready();
     }),
-    tex.loadAsync("/assets/day.png").then((t) => {
+    tex.loadAsync(base + "assets/day.png").then((t) => {
       day = t;
       day.colorSpace = T.SRGBColorSpace;
       ready();
     }),
-    tex.loadAsync("/assets/sky.png").then((t) => {
+    tex.loadAsync(base + "assets/sky.png").then((t) => {
       sky = t;
       sky.colorSpace = T.SRGBColorSpace;
       ready();
     }),
-    new HDRLoader().loadAsync("/assets/venice_sunset_1k.hdr").then((t) => {
-      env = t;
-      env.mapping = T.EquirectangularReflectionMapping;
-      ready();
-    }),
+    new HDRLoader()
+      .loadAsync(base + "assets/venice_sunset_1k.hdr")
+      .then((t) => {
+        env = t;
+        env.mapping = T.EquirectangularReflectionMapping;
+        ready();
+      }),
     ...Array.from({ length: 8 }, async (_, i) => {
       let g = (
         await loader.loadAsync(
-          "/assets/bike" + (i % 4) + (i > 3 ? "-lod" : "") + ".glb",
+          base + "assets/bike" + (i % 4) + (i > 3 ? "-lod" : "") + ".glb",
         )
       ).scene;
       g.traverse((o) => {
