@@ -70,32 +70,36 @@ export async function assets(gl: T.WebGLRenderer) {
   };
   shade = gradient("#000000");
   glow = gradient("#ffffff");
-  await Promise.all([
-    initPhysics().then(ready),
-    tex.loadAsync(base + "assets/pine.png").then((t) => {
-      pine = t;
-      pine.colorSpace = T.SRGBColorSpace;
-      pine.anisotropy = 4;
-      ready();
-    }),
-    tex.loadAsync(base + "assets/day.png").then((t) => {
-      day = t;
-      day.colorSpace = T.SRGBColorSpace;
-      ready();
-    }),
-    tex.loadAsync(base + "assets/sky.png").then((t) => {
-      sky = t;
-      sky.colorSpace = T.SRGBColorSpace;
-      ready();
-    }),
-    new HDRLoader()
-      .loadAsync(base + "assets/venice_sunset_1k.hdr")
-      .then((t) => {
-        env = t;
-        env.mapping = T.EquirectangularReflectionMapping;
+  const downloads: Array<() => Promise<unknown>> = [
+    () => initPhysics().then(ready),
+    () =>
+      tex.loadAsync(base + "assets/pine.png").then((t) => {
+        pine = t;
+        pine.colorSpace = T.SRGBColorSpace;
+        pine.anisotropy = 4;
         ready();
       }),
-    ...Array.from({ length: 8 }, async (_, i) => {
+    () =>
+      tex.loadAsync(base + "assets/day.png").then((t) => {
+        day = t;
+        day.colorSpace = T.SRGBColorSpace;
+        ready();
+      }),
+    () =>
+      tex.loadAsync(base + "assets/sky.png").then((t) => {
+        sky = t;
+        sky.colorSpace = T.SRGBColorSpace;
+        ready();
+      }),
+    () =>
+      new HDRLoader()
+        .loadAsync(base + "assets/venice_sunset_1k.hdr")
+        .then((t) => {
+          env = t;
+          env.mapping = T.EquirectangularReflectionMapping;
+          ready();
+        }),
+    ...Array.from({ length: 8 }, (_, i) => async () => {
       let g = (
         await loader.loadAsync(
           base + "assets/bike" + (i % 4) + (i > 3 ? "-lod" : "") + ".glb",
@@ -125,11 +129,43 @@ export async function assets(gl: T.WebGLRenderer) {
       models[i] = g;
       ready();
     }),
-    texture("asphalt_02_diff_2k", true).then((t) => (tar = t)),
-    texture("asphalt_02_arm_2k").then((t) => (arm = t)),
-    texture("asphalt_02_nor_gl_2k").then((t) => (normal = t)),
-    texture("grass", true).then((t) => (grass = t)),
-  ]);
+    () => texture("asphalt_02_diff_2k", true).then((t) => (tar = t)),
+    () => texture("asphalt_02_arm_2k").then((t) => (arm = t)),
+    () => texture("asphalt_02_nor_gl_2k").then((t) => (normal = t)),
+    () => texture("grass", true).then((t) => (grass = t)),
+  ];
+  // Limit contention on slow connections to the public project site.
+  // Local and embedded builds keep their fully parallel startup.
+  const hosted = base === "/Road-Fury/";
+  let cursor = 0;
+  async function worker() {
+    while (cursor < downloads.length) {
+      const load = downloads[cursor++];
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await load();
+          break;
+        } catch (error) {
+          if (!hosted || attempt >= 2) {
+            if (
+              error instanceof Event &&
+              error.target instanceof HTMLImageElement
+            )
+              throw new Error(
+                "Download interrupted: " + error.target.src.split("/").pop(),
+              );
+            throw error;
+          }
+          await new Promise((resolve) =>
+            setTimeout(resolve, 1000 * (attempt + 1)),
+          );
+        }
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({ length: hosted ? 2 : downloads.length }, worker),
+  );
   kt.dispose();
 }
 export function asphalt(menu = false) {
