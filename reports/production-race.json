@@ -1,0 +1,26 @@
+[
+  {
+    "dir": "dist",
+    "buffer": [
+      1366,
+      768
+    ],
+    "fps": 22.04,
+    "p95": 72.9,
+    "worst": 415,
+    "over50": 105,
+    "frames": 332
+  },
+  {
+    "dir": ".temp/before-laptop-pass",
+    "buffer": [
+      1366,
+      768
+    ],
+    "fps": 15.9,
+    "p95": 136.6,
+    "worst": 250.2,
+    "over50": 116,
+    "frames": 239
+  }
+]

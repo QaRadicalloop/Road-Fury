@@ -1,0 +1,25 @@
+{
+  "renderer": "ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "samples": [
+    {
+      "quality": 2,
+      "pixels": [
+        819,
+        460
+      ],
+      "frames": 186,
+      "fps": 36.95,
+      "p95ms": 49
+    },
+    {
+      "quality": 0,
+      "pixels": [
+        639,
+        359
+      ],
+      "frames": 174,
+      "fps": 34.75,
+      "p95ms": 45
+    }
+  ]
+}

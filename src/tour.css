@@ -1,0 +1,375 @@
+.stunts {
+  display: flex;
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 1vh;
+}
+.stunts.pursuit:not(.mobileMoves) {
+  bottom: 18%;
+}
+.stunts button {
+  background: #0c1522c9;
+  border: 1px solid #9cd6ee75;
+  padding: 0.5em 1.2em;
+  font-size: clamp(13px, 2.25vh, 25px);
+  transform: skewX(-7deg);
+}
+.stunts button:active,
+.stunts button.held {
+  color: #071123;
+  background: #ffbe36;
+}
+.stunts.mobileMoves {
+  bottom: 37%;
+  right: 2%;
+  left: auto;
+  transform: none;
+}
+.mobileMoves button {
+  font-size: clamp(11px, 2.8vh, 21px);
+  padding: 0.6em 0.8em;
+}
+:root {
+  --sun: #ffb329;
+  --ice: #60ebff;
+}
+.ui.menu {
+  background:
+    linear-gradient(
+      90deg,
+      #060b17fa,
+      #080f1fe3 21%,
+      #07102377 35%,
+      transparent 54%
+    ),
+    linear-gradient(#05091bb8, transparent 19%, transparent 75%, #030816ea);
+}
+.menu header,
+.menu footer {
+  left: 4.6vw;
+  right: 4.6vw;
+}
+.menu header {
+  top: 4.6vh;
+}
+.brand {
+  font: italic 900 min(5.9vh, 4.9vw)/1 var(--font);
+  letter-spacing: -0.02em;
+  gap: 0.08em;
+  transform: skew(-5deg) scaleX(1.18);
+  transform-origin: left;
+}
+.brand b {
+  transform: skew(-10deg);
+  background: var(--sun);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.26em;
+  height: 0.92em;
+  color: #080d1d;
+  margin-right: 0.27em;
+}
+.brand b svg {
+  height: 0.95em;
+  transform: skew(10deg);
+}
+.brand em,
+.stars {
+  color: var(--sun);
+}
+.brand i {
+  font-size: 0.48em;
+  margin-top: 0.55em;
+  margin-left: 0.24em;
+}
+.stars {
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  font: italic 800 1.49em var(--font);
+}
+.stars svg {
+  width: 1em;
+}
+.stars b {
+  font-size: 0.76em;
+  color: #d6e4f6;
+}
+.menu main {
+  top: 24%;
+  left: 4.8%;
+}
+.tourTitle,
+.event small,
+.featured small,
+.demoBar b {
+  font: 700 min(2.07vh, 1.42vw) var(--font);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 0.68em;
+}
+.tourTitle i {
+  background: linear-gradient(
+    90deg,
+    #ff742c 0 29%,
+    transparent 29% 35%,
+    #fff 35% 65%,
+    transparent 65% 71%,
+    #37e6a7 71%
+  );
+  transform: skewX(-19deg);
+  width: 3em;
+  height: 0.75em;
+}
+.tourTitle span,
+.featured svg,
+.shortcuts svg,
+.event small {
+  color: var(--ice);
+}
+.menu nav {
+  margin-top: 2.75vh;
+  gap: 0.65vh;
+  width: min(34vw, 57vh);
+  font-size: min(5.55vh, 3.6vw);
+}
+.menu nav button {
+  letter-spacing: 0;
+  font-size: 1em;
+  font-weight: 900;
+  line-height: 1;
+  min-height: 7.4vh;
+  padding: 0 0.56em;
+  transform-origin: left;
+  text-shadow: 0 0.12em 0.3em #010713a0;
+}
+.menu nav button:not(.careerBtn) {
+  transform: scaleX(1.13);
+  width: 88%;
+  color: #f1f6ff;
+}
+.menu nav button:not(.careerBtn):is(:hover, :focus-visible) {
+  transform: translateX(0.16em) scaleX(1.13);
+  color: var(--sun);
+}
+.menu .careerBtn {
+  justify-content: space-between;
+  min-height: 12.4vh;
+  margin-left: -0.15em;
+  font-size: 1.18em;
+  text-shadow: none;
+  background: linear-gradient(115deg, #ffcd47, #ff891b);
+  color: #0a0f1e;
+  clip-path: var(--cut);
+  margin-bottom: 0.75vh;
+}
+.careerBtn small {
+  color: inherit;
+  font-size: 0.34em;
+  margin-top: 0.23em;
+}
+.careerBtn span {
+  display: block;
+  text-align: left;
+  transform: scaleX(1.14);
+  transform-origin: left;
+}
+.careerBtn svg {
+  stroke-width: 3.4;
+  color: inherit;
+}
+.careerBtn:is(:hover, :focus-visible) {
+  background: #ffdd65;
+}
+.shortcuts,
+.demoBar,
+.raceTools,
+.launch,
+.details,
+.dial,
+.rideName,
+.stages button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.shortcuts {
+  gap: 2.25vw;
+}
+.shortcuts button {
+  font-size: min(2.4vh, 1.67vw);
+  gap: 0.42em;
+}
+.menu .featured {
+  font-size: min(3.3vh, 2.37vw);
+  gap: 0.57em;
+}
+.featured small {
+  border: 1px solid var(--ice);
+  color: var(--ice);
+  padding: 0.21em 0.51em;
+  font-size: 0.55em;
+}
+.ui:is(.career, .quick) {
+  background:
+    radial-gradient(ellipse at 68% 55%, #193049d6, transparent 62%),
+    repeating-linear-gradient(115deg, #1a26332a 0 1px, transparent 1px 7px),
+    #070e1af7;
+}
+.event {
+  display: grid;
+  grid-template-columns: 42% 49%;
+  align-items: center;
+  justify-content: space-between;
+  position: absolute;
+  inset: 15% 6% 5%;
+  border-top: 1px solid #ffffff30;
+  font-size: min(2.55vh, 1.8vw);
+}
+.event h1 {
+  margin: 0.16em 0 0.42em;
+  font-size: min(6.7vh, 4.65vw);
+}
+.event small svg {
+  width: 1.12em;
+  height: 1.12em;
+}
+.dial,
+.rideName,
+.stages button {
+  height: 7.35vh;
+  background: #18283adc;
+  margin: 0.83vh 0;
+  font-size: 1em;
+}
+.dial button {
+  height: 100%;
+  padding: 0 0.88em;
+  gap: 0.7em;
+  font-size: 1.12em;
+}
+.dial button:last-child {
+  flex: 1;
+  justify-content: flex-end;
+}
+.dial button svg {
+  color: var(--ice);
+}
+.rideName {
+  padding: 0 1em;
+}
+.stages button {
+  width: 100%;
+  padding: 0 1em;
+  font-size: 1.14em;
+  justify-content: start;
+  gap: 1em;
+}
+.stages button span {
+  margin-left: auto;
+  letter-spacing: 0.1em;
+  color: var(--sun);
+}
+.stages button.active,
+.event .primary {
+  background: var(--sun);
+  color: #081528;
+}
+.stages button.active span {
+  color: inherit;
+}
+.course {
+  width: 100%;
+  height: 23vh;
+  background: radial-gradient(#ffffff29 1px, transparent 1.5px) 0 0/2.6vh 2.6vh;
+  border-block: 1px solid #ffffff2b;
+}
+.details {
+  margin-top: 2vh;
+  text-transform: uppercase;
+  font: 700 0.8em var(--font);
+  letter-spacing: 0.09em;
+  color: #b6cef0;
+}
+.details b {
+  display: block;
+  color: white;
+  letter-spacing: 0.02em;
+  font: italic 900 1.52em var(--font);
+}
+.event p,
+.launch span {
+  font-size: 0.91em;
+  color: #c7d8e8;
+}
+.event .primary {
+  font-size: 1.32em;
+  gap: 1em;
+}
+.event .primary svg {
+  color: inherit;
+}
+.event .primary:hover {
+  background: #ffe098;
+}
+.raceTools {
+  position: absolute;
+  top: 3.6%;
+  right: 3%;
+  gap: 1vh;
+}
+.raceTools button {
+  width: clamp(29px, 5.8vh, 66px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #040d1fc9;
+  border: 1px solid #bcd5ff52;
+  font-size: 2.5vh;
+}
+.demoBar {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  padding: 4vh 5vw;
+  background: linear-gradient(transparent, #050c18dc);
+}
+.demoBar button {
+  font-size: 2.85vh;
+  padding: 0.56em 0.9em;
+  background: #050c18b5;
+  border: 1px solid #ffffff50;
+}
+.demoBar b {
+  color: var(--sun);
+}
+@media (max-height: 540px) {
+  .event {
+    font-size: 2.86vh;
+  }
+  .menu nav {
+    font-size: 5.9vh;
+  }
+  .shortcuts button {
+    font-size: 2.8vh;
+  }
+  .event small,
+  .tourTitle {
+    font-size: 2.55vh;
+  }
+  .event p {
+    margin: 0.7em 0;
+  }
+  .details {
+    margin-top: 1vh;
+  }
+  .stages button,
+  .dial,
+  .rideName {
+    height: 8vh;
+  }
+}

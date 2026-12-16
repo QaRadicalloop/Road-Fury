@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Astra 100",
+    "path": "public/assets/bike0.glb",
+    "triangles": 56718,
+    "low": false
+  },
+  {
+    "name": "Astra 100",
+    "path": "public/assets/bike0-lod.glb",
+    "triangles": 6120,
+    "low": true
+  },
+  {
+    "name": "Raiden R15",
+    "path": "public/assets/bike1.glb",
+    "triangles": 111580,
+    "low": false
+  },
+  {
+    "name": "Raiden R15",
+    "path": "public/assets/bike1-lod.glb",
+    "triangles": 12888,
+    "low": true
+  },
+  {
+    "name": "Bavaria RR",
+    "path": "public/assets/bike2.glb",
+    "triangles": 111214,
+    "low": false
+  },
+  {
+    "name": "Bavaria RR",
+    "path": "public/assets/bike2-lod.glb",
+    "triangles": 12920,
+    "low": true
+  },
+  {
+    "name": "Veloce V12",
+    "path": "public/assets/bike3.glb",
+    "triangles": 112306,
+    "low": false
+  },
+  {
+    "name": "Veloce V12",
+    "path": "public/assets/bike3-lod.glb",
+    "triangles": 13039,
+    "low": true
+  }
+]
