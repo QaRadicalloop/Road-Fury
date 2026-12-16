@@ -198,7 +198,7 @@ function Driver() {
   const { gl, scene, camera } = useThree(),
     d = useRef<Director | null>(null);
   useEffect(() => {
-    assets(gl)
+    assets(gl,scene)
       .then(() => {
         d.current = new Director(scene, camera as T.PerspectiveCamera, gl);
       })

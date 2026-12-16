@@ -5,7 +5,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "meshoptimizer";
-import { set } from "./store";
+import { pagesLoader, runQueue } from "./pagesLoader";
+import { set, state } from "./store";
 import { initPhysics } from "./physics";
 export const models: T.Group[] = [];
 export let pine: T.Texture,
@@ -43,130 +44,214 @@ export const shadow = () => {
   return o;
 };
 export let shade: T.Texture, glow: T.Texture;
-export async function assets(gl: T.WebGLRenderer) {
+export async function assets(gl: T.WebGLRenderer, scene: T.Scene) {
   const base = import.meta.env.BASE_URL;
   const embedded = (window as Window & { roadAssets?: Record<string, string> })
     .roadAssets;
   if (embedded)
     T.DefaultLoadingManager.setURLModifier((url) => embedded[url] || url);
-  let count = 0;
-  const ready = () => set({ progress: Math.round((++count / 17) * 100) });
+  const hosted = base === "/Road-Fury/";
+  const selected = state().data.selected;
+  const fetchStart = pagesLoader(13);
   const tex = new T.TextureLoader(),
     loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const kt = new KTX2Loader()
     .setTranscoderPath(base + "basis/")
     .setWorkerLimit(2)
     .detectSupport(gl);
-  const texture = async (name: string, srgb = false) => {
-    const t = await kt
-      .loadAsync(base + "assets/" + name + ".ktx2")
-      .catch(() => tex.loadAsync(base + "assets/" + name + ".jpg"));
+  shade = gradient("#000000");
+  glow = gradient("#ffffff");
+  const hdr = async () => {
+    const t = await new HDRLoader().loadAsync(
+      base + "assets/venice_sunset_1k.hdr",
+    );
+    t.mapping = T.EquirectangularReflectionMapping;
+    return t;
+  };
+  async function lighting() {
+    if (!hosted) {
+      env = await hdr();
+      return;
+    }
+    const bytes = await (await fetchStart("start/light.bin")).arrayBuffer();
+    const light = new T.DataTexture(
+      new Uint16Array(bytes),
+      128,
+      64,
+      T.RGBAFormat,
+      T.HalfFloatType,
+    );
+    light.flipY = true;
+    light.minFilter = light.magFilter = T.LinearFilter;
+    light.mapping = T.EquirectangularReflectionMapping;
+    light.needsUpdate = true;
+    env = light;
+  }
+  async function image(name: string, preview: boolean) {
+    if (!preview) return tex.loadAsync(base + "assets/" + name + ".png");
+    const url = URL.createObjectURL(
+      await fetchStart("start/" + name + ".webp"),
+    );
+    try {
+      return await tex.loadAsync(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  async function ground(name: string, srgb: boolean, preview: boolean) {
+    const t = preview
+      ? await image(name, true)
+      : await kt
+          .loadAsync(base + "assets/" + name + ".ktx2")
+          .catch(() => tex.loadAsync(base + "assets/" + name + ".jpg"));
     t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
     t.needsUpdate = true;
-    ready();
     return t;
-  };
-  shade = gradient("#000000");
-  glow = gradient("#ffffff");
-  const downloads: Array<() => Promise<unknown>> = [
-    () => initPhysics().then(ready),
-    () =>
-      tex.loadAsync(base + "assets/pine.png").then((t) => {
-        pine = t;
-        pine.colorSpace = T.SRGBColorSpace;
-        pine.anisotropy = 4;
-        ready();
-      }),
-    () =>
-      tex.loadAsync(base + "assets/day.png").then((t) => {
-        day = t;
-        day.colorSpace = T.SRGBColorSpace;
-        ready();
-      }),
-    () =>
-      tex.loadAsync(base + "assets/sky.png").then((t) => {
-        sky = t;
-        sky.colorSpace = T.SRGBColorSpace;
-        ready();
-      }),
-    () =>
-      new HDRLoader()
-        .loadAsync(base + "assets/venice_sunset_1k.hdr")
-        .then((t) => {
-          env = t;
-          env.mapping = T.EquirectangularReflectionMapping;
-          ready();
-        }),
-    ...Array.from({ length: 8 }, (_, i) => async () => {
-      let g = (
-        await loader.loadAsync(
-          base + "assets/bike" + (i % 4) + (i > 3 ? "-lod" : "") + ".glb",
-        )
-      ).scene;
-      g.traverse((o) => {
-        if (o instanceof T.Mesh) {
-          o.castShadow = true;
-          o.receiveShadow = true;
-          const m = o.material;
-          if (m.name === "LED") m.emissiveIntensity = 0.78;
-          if (m.name === "Tail") m.emissiveIntensity = 2.2;
-          if (m.name === "Lacquer" && i < 4) {
-            o.material = new T.MeshPhysicalMaterial({
-              name: m.name,
-              color: m.color,
-              roughness: 0.22,
-              metalness: 0.32,
-              clearcoat: 1,
-              clearcoatRoughness: 0.12,
-              side: T.DoubleSide,
-            });
-          }
-        }
-      });
-      batchMotorcycle(g);
-      models[i] = g;
-      ready();
-    }),
-    () => texture("asphalt_02_diff_2k", true).then((t) => (tar = t)),
-    () => texture("asphalt_02_arm_2k").then((t) => (arm = t)),
-    () => texture("asphalt_02_nor_gl_2k").then((t) => (normal = t)),
-    () => texture("grass", true).then((t) => (grass = t)),
-  ];
-  // Limit contention on slow connections to the public project site.
-  // Local and embedded builds keep their fully parallel startup.
-  const hosted = base === "/Road-Fury/";
-  let cursor = 0;
-  async function worker() {
-    while (cursor < downloads.length) {
-      const load = downloads[cursor++];
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await load();
-          break;
-        } catch (error) {
-          if (!hosted || attempt >= 2) {
-            if (
-              error instanceof Event &&
-              error.target instanceof HTMLImageElement
-            )
-              throw new Error(
-                "Download interrupted: " + error.target.src.split("/").pop(),
-              );
-            throw error;
-          }
-          await new Promise((resolve) =>
-            setTimeout(resolve, 1000 * (attempt + 1)),
-          );
+  }
+  async function bike(i: number, initial = false) {
+    const path = "assets/bike" + (i % 4) + (i > 3 ? "-lod" : "") + ".glb";
+    const g = (
+      hosted && initial
+        ? await loader.parseAsync(
+            await (await fetchStart(path)).arrayBuffer(),
+            base,
+          )
+        : await loader.loadAsync(base + path)
+    ).scene;
+    g.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        const m = o.material;
+        if (m.name === "LED") m.emissiveIntensity = 0.78;
+        if (m.name === "Tail") m.emissiveIntensity = 2.2;
+        if (m.name === "Lacquer" && i < 4) {
+          o.material = new T.MeshPhysicalMaterial({
+            name: m.name,
+            color: m.color,
+            roughness: 0.22,
+            metalness: 0.32,
+            clearcoat: 1,
+            clearcoatRoughness: 0.12,
+            side: T.DoubleSide,
+          });
         }
       }
-    }
+    });
+    batchMotorcycle(g);
+    models[i] = g;
   }
-  await Promise.all(
-    Array.from({ length: hosted ? 2 : downloads.length }, worker),
-  );
-  kt.dispose();
+  const maps = [
+    "asphalt_02_diff_2k",
+    "asphalt_02_arm_2k",
+    "asphalt_02_nor_gl_2k",
+    "grass",
+  ];
+  const tasks: Array<() => Promise<unknown>> = [
+    lighting,
+    async () => {
+      pine = await image("pine", hosted);
+      pine.colorSpace = T.SRGBColorSpace;
+      pine.anisotropy = 4;
+    },
+    async () => {
+      sky = await image("sky", hosted);
+      sky.colorSpace = T.SRGBColorSpace;
+    },
+    async () => {
+      day = await image("day", hosted);
+      day.colorSpace = T.SRGBColorSpace;
+    },
+    ...[4, 5, 6, 7, ...(hosted ? [selected] : [0, 1, 2, 3])].map(
+      (i) => () => bike(i, true),
+    ),
+    async () => {
+      tar = await ground(maps[0], true, hosted);
+    },
+    async () => {
+      arm = await ground(maps[1], false, hosted);
+    },
+    async () => {
+      normal = await ground(maps[2], false, hosted);
+    },
+    async () => {
+      grass = await ground(maps[3], true, hosted);
+    },
+  ];
+  if (!hosted) {
+    tasks.push(initPhysics);
+    let done = 0;
+    await Promise.all(
+      tasks.map(async (load) => {
+        await load();
+        set({ progress: Math.round((100 * ++done) / tasks.length) });
+      }),
+    );
+    kt.dispose();
+    return;
+  }
+  await runQueue(tasks, 3);
+  const remaining = [3, 0, 1, 2].filter((i) => i !== selected);
+  for (const i of remaining) models[i] = models[i + 4];
+  set({ progress: 100 });
+  // Original assets are optional upgrades. A failed transfer never removes
+  // the working texture or prevents entering a race.
+  const upgrades: Array<() => Promise<unknown>> = [
+    ...remaining.map((i) => () => bike(i)),
+    initPhysics,
+    async () => {
+      const high = await hdr(),
+        old = env;
+      scene.environment = env = high;
+      old.dispose();
+    },
+    ...(["sky", "pine", "day"] as const).map((name) => async () => {
+      const high = await image(name, false);
+      const current = { sky, pine, day }[name];
+      current.dispose();
+      current.image = high.image;
+      current.needsUpdate = true;
+    }),
+    ...maps.map((name, i) => async () => {
+      const high = await ground(name, i === 0 || i === 3, false);
+      const old = [tar, arm, normal, grass][i];
+      if (i === 0) tar = high;
+      if (i === 1) arm = high;
+      if (i === 2) normal = high;
+      if (i === 3) grass = high;
+      scene.traverse((o) => {
+        if (
+          !(o instanceof T.Mesh) ||
+          !(o.material instanceof T.MeshStandardMaterial)
+        )
+          return;
+        for (const slot of [
+          "map",
+          "normalMap",
+          "roughnessMap",
+          "aoMap",
+        ] as const)
+          if (o.material[slot] === old) o.material[slot] = high;
+      });
+      old.dispose();
+    }),
+  ];
+  window.setTimeout(() => {
+    void runQueue(
+      upgrades.map((load) => async () => {
+        try {
+          await load();
+        } catch {
+          console.warn(
+            "Full detail download unavailable. Keeping the loaded asset.",
+          );
+        }
+      }),
+      2,
+    ).finally(() => kt.dispose());
+  }, 1000);
 }
 export function asphalt(menu = false) {
   const material = new T.MeshStandardMaterial({

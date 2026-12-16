@@ -6,7 +6,7 @@
     "test": "vitest run",
     "dev": "vite",
     "build": "tsc && vite build",
-    "build:pages": "tsc && vite build --base=/Road-Fury/",
+    "build:pages": "tsc && vite build --base=/Road-Fury/ && node scripts/pages.mjs",
     "e2e": "playwright test",
     "models": "tsx scripts/bikes.ts",
     "offline": "node scripts/offline.mjs"

@@ -10,6 +10,7 @@ export class Display {
   room = new T.Group();
   bike = new T.Group();
   last = -1;
+  lastModel?: T.Group;
   mount?: Mount;
   garage = false;
   t = 0;
@@ -199,7 +200,8 @@ export class Display {
       garage = page === "garage";
     if (this.garage !== garage) this.build(garage);
     const i = garage ? preview : data.selected || 3;
-    if (this.last !== i) {
+    if (this.last !== i || this.lastModel !== models[i]) {
+      this.lastModel = models[i];
       this.last = i;
       this.clearBike();
       if (garage) this.bike.add(models[i].clone());

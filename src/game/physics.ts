@@ -15,6 +15,9 @@ const rot = { x: 0, y: 0, z: 0, w: 1 },
 const bounds = new Map<number, Rapier.Cuboid>();
 export function overlap(x: number, s: number, w = 0.355, len = 0.91) {
   if (Math.abs(s) > len + 0.91 || Math.abs(x) > w + 0.355) return false;
+  // With identity rotations these two cuboids intersect exactly when both
+  // intervals overlap. Use this test while the optional WASM engine loads.
+  if (!bikeShape) return true;
   let shape = bounds.get(w);
   if (!shape) {
     shape = new R.Cuboid(w, 0.85, len);

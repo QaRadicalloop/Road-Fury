@@ -733,7 +733,7 @@ function App() {
           ) : (
             <>
               <progress value={progress} max={100} />
-              <small>LOADING &nbsp; {progress}%</small>
+              <small>{progress===0 ? "Starting 3D engine…" : progress===100 ? "Preparing the grid…" : "Loading race · "+progress+"%"}</small>
             </>
           )}
         </div>

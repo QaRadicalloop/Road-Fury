@@ -14,7 +14,19 @@
     <title>Road Fury 3D</title>
   </head>
   <body style="margin: 0; background: #0b0c10">
-    <div id="root"></div>
+    <div id="root">
+      <div style="display:grid;place-content:center;text-align:center;min-height:100vh;color:white;font:italic 900 2rem system-ui">
+        ROAD FURY 3D
+        <small style="font:14px system-ui;color:#ffc23e;margin-top:1em">Loading the game engine…</small>
+        <button id="retry-start" hidden onclick="location.reload()" style="margin-top:20px;padding:12px">Retry download</button>
+      </div>
+    </div>
+    <script>
+      setTimeout(function () {
+        var button = document.getElementById("retry-start");
+        if (button) button.hidden = false;
+      }, 30000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -75,6 +75,10 @@ Vitest runs deterministic simulation and economy checks. The Playwright suite us
 
 [Play Road Fury on GitHub Pages](https://qaradicalloop.github.io/Road-Fury/). Pushes to `main` run `.github/workflows/pages.yml`, which builds the project and publishes only `dist`. Use `npm run build:pages` for the `/Road-Fury/` base path. The regular `npm run build` still targets the domain root.
 
+For the Pages build, `scripts/pages.mjs` generates a compact lighting map and WebP previews after Vite finishes. Startup loads these, the selected bike and the four distant bike meshes. Full textures, the remaining high detail bikes, lighting and Rapier stream in the background. The same axis-aligned box overlap test runs in JavaScript until Rapier is ready. When downloads fail, previews can remain visible. A bike selected before its upgrade arrives may use its distant mesh for the current race. The normal local and standalone builds load all assets up front.
+
+After `npm run build:pages`, run `node scripts/check-pages.mjs` with Chrome installed to exercise both an interrupted and a normal load. Use `node scripts/check-pages.mjs --live` for the published site.
+
 Serve the contents of dist at the root of an HTTPS static site. Retain all asset filenames, subdirectories and license notices. Serve JavaScript modules as JavaScript, .wasm as application/wasm, .ktx2 as image/ktx2 and .glb as model/gltf-binary. Allow same-origin asset requests and blob workers for texture transcoding. Do not open index.html via file URLs. Use `npm exec vite preview -- --host 127.0.0.1` to inspect the production build locally. No backend, external CDN, secrets or paid service is required.
 
 ## Architecture
