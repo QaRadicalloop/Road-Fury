@@ -1,0 +1,85 @@
+# Road Fury 3D
+
+A single-player WebGL2 arcade motorcycle racer built with React, TypeScript, Vite, React Three Fiber, Drei, Three.js, Rapier, Zustand and Web Audio. Everything runs on the client.
+
+## Play without a server
+
+Double-click **Road-Fury-3D.html** in the project folder. It contains the entire game, including the 3D models, textures, fonts and audio system. Chrome and Edge need WebGL2 and hardware acceleration. Browser saves for the HTML file and the local web server are separate. The regular dist/index.html is for HTTP hosting.
+
+Choose **Settings → Graphics → Weather** to switch between Dynamic, Sunset, Clear and Rain. Dynamic starts at sunset, fades into rain across the countryside and clears in the mountains. Clear gives a bright blue daytime sky. The weather is simulated and requires no network connection.
+
+## Run locally
+
+Use Node.js 22.12+ with npm for development. From the project directory run the following commands.
+
+```sh
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite. The default port is 5180. If it is occupied Vite chooses the next available port. The server binds to loopback. End users only need a modern browser with WebGL2 and hardware acceleration. Audio begins after a tap or keypress. A persistent cache in .npm-cache keeps package downloads on the project volume.
+
+## Play
+
+Use **Career** to enter five events on Indian Highway. The first four race individual sections with fixed weather and difficulty. Stage five joins them into a 12 km finale. Meet the position goal for one star, win for two, or win within the displayed bike-specific target for three. The first clear pays the displayed bonus once. Your best rating persists. Use the arrows to pick an owned bike before launch.
+
+**Quick Race** offers a full run or one of the four sections, with a choice of weather, difficulty and owned bike. Sprint includes the other riders. Time trial keeps civilian traffic and removes racing opponents. It records your time separately without awarding coins or race wins. The route graphic shows lateral bends over distance with their amplitude exaggerated for readability. **Watch Demo** runs a 24-second automated ride with switching cameras and no save changes. Click Exit Demo or press Escape to leave.
+
+Choose **Play Race** or press Enter from the unfocused home screen to race the full course on the currently selected bike. The opening scene showcases the Veloce until you select an upgraded bike. The free Astra is your starting ride. In **Garage**, drag to rotate, scroll or use + and − to zoom, and use the arrows to compare the four bikes. Unlock with earned coins, then select a bike.
+
+Race 11 opponents on **Indian Highway — Mountain Pass**. The road follows a fixed route through City Outskirts (0–2 km), Countryside (2–5 km), Mountain Road (5–9 km) and Final Highway (9–12 km). The motorcycle follows the direction of the route. The rider shifts across the seat and extends the inside knee as cornering load rises. Hold **V** while steering at race speed to see the knee slider from the front. Lean is progressive at low speeds and reaches roughly 45° on the Astra and 49° on the sport bikes. Steer laterally to overtake, counter outward drift, collect cyan nitro crystals and dodge traffic. Keep left for traffic going your way. Oncoming vehicles use the right side. Clean overtakes restore boost. Pressure from rivals increases on higher difficulty settings. Chase stars indicate police pursuit. Escaping reduces the stars and getting caught briefly cuts speed.
+
+| Action | Keyboard |
+|---|---|
+| Accelerate / brake | W / S or up / down |
+| Steer | A / D or left / right |
+| Strong brake | Space |
+| Punch left / right | Q / E |
+| Kick left / right | Z / X |
+| Nitro | Hold Shift |
+| Drift | Hold F with A or D above 22 km/h |
+| Wheelie | Tap or hold U on a straight. Brake or turn to lower the front wheel. |
+| Cycle chase, handlebar, close, far and front cameras | C |
+| Hold for the front three-quarter view | V |
+| Horn | H |
+| Recover in a safe lane | R |
+| Manual downshift / upshift | Comma / period |
+| Pause / resume or go back | Escape |
+
+Attacks require a rival alongside you on the chosen side. Punches recover faster than kicks. When health reaches zero you lose time and respawn twice. A third wreck ends the run without a payout. Short sprints scale all ordinary rewards by distance before adding career bonuses. Full-course finish rewards are 2,500 / 1,800 / 1,200 for the podium, 700 for fourth through sixth and 300 thereafter. Add 20 per clean pass, 25 per hit and 500 for a clean run. A clean run requires no damage and no landed attacks. The HUD displays provisional bonuses until the finish. Race Again starts a fresh race.
+
+Wheelies apply throttle and add acceleration with a 5.5% higher speed cap. Nitro takes precedence. Drifting carries some sideways motion after release. The Drift and Wheelie buttons work with a pointer or a second touch.
+
+On mobile use landscape orientation. Hold GAS and use the left-side arrows with a second finger. The fist and boot icons correspond to the side of the screen. Touch size, opacity, tilt and manual gears are configurable. Tilt depends on device motion permissions and a secure context. **Settings** also includes difficulty, four graphics presets, resolution, adaptive scaling, FPS, camera effects and independent volume controls.
+
+Saves use `roadFury.v1` in localStorage, per browser and origin. An origin includes the port. Settings → Gameplay → Reset progress requires confirmation. Race history retains the latest 100 results. Progress is local and editable. There is no paid currency or account service.
+
+## Test and build
+
+```sh
+npm run test
+npm run e2e
+npm run build
+node scripts/tour.mjs
+node scripts/stunts.mjs
+node scripts/production.mjs
+npm run offline
+node scripts/check-offline.mjs
+```
+
+The offline build creates Road-Fury-3D.html at the project root. The offline check opens that file directly in Chrome with the network disabled. With Vite running on port 5180, the tour script checks Career, Quick Race and the demo. The command `node scripts/photos.mjs` captures the reference angles with controlled race positions, weather and bikes in a separate browser context.
+
+Vitest runs deterministic simulation and economy checks. The Playwright suite uses an installed Google Chrome browser, starts or reuses a Vite server on port 5180, and writes PNGs and measurements in reports. Development-only test controls are enabled with `?qa=1`. The production bundle omits them. See [validation](reports/TESTS.md), [graphics and performance](reports/GRAPHICS.md) and [asset licenses](ASSETS.md).
+
+## Deploy
+
+Serve the contents of dist at the root of an HTTPS static site. Retain all asset filenames, subdirectories and license notices. Serve JavaScript modules as JavaScript, .wasm as application/wasm, .ktx2 as image/ktx2 and .glb as model/gltf-binary. Allow same-origin asset requests and blob workers for texture transcoding. Do not open index.html via file URLs. Use `npm exec vite preview -- --host 127.0.0.1` to inspect the production build locally. No backend, external CDN, secrets or paid service is required.
+
+## Architecture
+
+- src/main.tsx and style.css contain screens and touch controls. Zustand in src/game/store.ts handles navigation, versioned settings and rewards.
+- src/Scene.tsx runs a fixed 60 Hz simulation with interpolated drawing and a separate canvas HUD. Input, sound and camera work are outside React state updates.
+- src/game/race.ts orchestrates racers, combat, police and checkpoints. physics.ts uses analytic road-relative dynamics with Rapier shape intersections. config.ts contains the roster, prizes and section boundaries.
+- src/Events.tsx and src/game/tour.ts provide event selection, targets and route profiles. City geometry and window textures live in src/game/city.ts.
+- route.ts samples a Catmull–Rom centerline. world.ts streams five pooled road sections. track.ts manages vehicles, rider poses, effects and camera tracking. showroom.ts handles preview lighting.
+- scripts/bikes.ts generates the locally shipped GLBs. No generation step is necessary to play.
