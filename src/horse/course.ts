@@ -1,4 +1,5 @@
 import * as T from "three";
+import { surface, grounds } from "./detail";
 import { track } from "./race";
 export function course(scene: T.Scene) {
   const loader = new T.TextureLoader();
@@ -10,7 +11,7 @@ export function course(scene: T.Scene) {
   };
   const sky = texture("day.png");
   scene.background = sky;
-  scene.fog = new T.FogExp2(0xe1e6d7, 0.0048);
+  scene.fog = new T.FogExp2(0xa8b9bc, 0.0034);
   const grass = texture("grass.jpg");
   grass.wrapS = grass.wrapT = T.RepeatWrapping;
   grass.repeat.set(90, 90);
@@ -25,7 +26,7 @@ export function course(scene: T.Scene) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#b2835c";
+  ctx.fillStyle = "#ac7852";
   ctx.fillRect(0, 0, 1024, 1024);
   for (let i = 0; i < 140000; i++) {
     ctx.fillStyle = i % 2 ? "#42241740" : "#ffe4af40";
@@ -40,6 +41,7 @@ export function course(scene: T.Scene) {
     ctx.fillStyle = "#451f1622";
     ctx.fillRect(Math.random() * 1024, Math.random() * 1024, 7, 11);
   }
+  surface(ctx);
   const dirt = new T.CanvasTexture(canvas);
   dirt.wrapT = T.RepeatWrapping;
   dirt.colorSpace = T.SRGBColorSpace;
@@ -83,8 +85,7 @@ export function course(scene: T.Scene) {
     temp.scale.set(w, h, d);
     temp.rotation.set(0, t, 0);
     temp.updateMatrix();
-    if ((w === 0.36 && d === 0.46) || (w === 0.22 && d === 0.23))
-      color += ":crowd";
+
     if (!batches.has(color)) batches.set(color, []);
     batches.get(color)!.push(temp.matrix.clone());
   }
@@ -127,6 +128,12 @@ export function course(scene: T.Scene) {
   // Grandstand, spectators, infield hedges and advertising
   for (let j = 0; j < 9; j++) {
     const z = 7 + 20 * j;
+    for (const y of [1.5, 3.6, 5.7])
+      box(white, -12 - y * 2, y + 0.7, z, 0.045, 0.085, 20);
+    for (const height of [2.7, 6.1])
+      box(green, -24.61, height, z, 0.72, 0.24, 20);
+    for (const dz of [-7, -3, 1, 5, 9])
+      box("#aaa899", -18, 8.24, z + dz, 13, 0.3, 0.18);
     box(green, -19, 8.6, z, 15, 0.28, 19.95);
     box(white, -12, 8.25, z, 0.25, 0.58, 20);
     box(white, -25, 4, z, 0.36, 8.9, 19);
@@ -137,39 +144,73 @@ export function course(scene: T.Scene) {
       box("#697375", x, y / 2, z, 1.16, y, 20);
       for (let n = 0; n < 24; n++)
         if (Math.random() > 0.23) {
-          const zz = z - 9.55 + n * 0.82;
-          box(
+          const zz = z - 9.55 + n * 0.82 + (Math.random() - 0.5) * 0.22;
+          const shirt =
             [white, green, gold, "#37425c", "#b74739"][
               Math.floor(Math.random() * 5)
-            ],
-            x,
-            y + 0.41,
+            ] + ":crowd";
+          const skin = (Math.random() < 0.5 ? "#ae7457" : "#d8a272") + ":crowd";
+          const seat = y + Math.random() * 0.2;
+          box(shirt, x, seat + 0.52, zz, 0.26, 0.56, 0.39);
+          box(skin, x + 0.035, seat + 0.97, zz, 0.184, 0.217, 0.185);
+          box(
+            Math.random() < 0.82 ? "#2b2020:crowd" : shirt,
+            x + 0.01,
+            seat + 1.06,
             zz,
-            0.36,
-            0.73,
-            0.46,
+            0.203,
+            0.106,
+            0.199,
           );
-          box("#986647", x, y + 0.92, zz, 0.22, 0.25, 0.23);
+          if (i < 4) {
+            for (const side of [-1, 1]) {
+              box(
+                "#222636:crowd",
+                x + 0.18,
+                seat + 0.19,
+                zz + side * 0.113,
+                0.45,
+                0.168,
+                0.154,
+              );
+              box(
+                shirt,
+                x + 0.059,
+                seat + 0.54,
+                zz + side * 0.24,
+                0.144,
+                0.327,
+                0.135,
+              );
+              box(
+                skin,
+                x + 0.22,
+                seat + 0.42,
+                zz + side * 0.24,
+                0.28,
+                0.099,
+                0.093,
+              );
+            }
+          }
         }
     }
   }
   for (let i = 0; i < 800; i += 8) {
     let a = track(i, 11);
     box("#477331", a.x, 0.52, a.z, 2.2, 1.1, 8.1, a.t);
-    if (i % 40 < 24) {
-      let p = track(i, -8);
-      box(i % 24 ? green : gold, p.x, 0.63, p.z, 0.18, 1.25, 8, p.t);
-    }
   }
   for (const [color, mat] of batches) {
     const mesh = new T.InstancedMesh(
       color.endsWith(":crowd")
-        ? new T.SphereGeometry(0.64, 6, 5)
+        ? new T.SphereGeometry(0.64, 6, 4)
         : new T.BoxGeometry(),
       new T.MeshStandardMaterial({ color: color.split(":")[0] }),
       mat.length,
     );
     mat.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.castShadow = !color.includes("crowd");
+    mesh.receiveShadow = true;
     scene.add(mesh);
   }
   const pine = texture("pine.png");
@@ -215,8 +256,12 @@ export function course(scene: T.Scene) {
     sign.rotation.y = a.t + Math.PI;
     scene.add(sign);
   }
-  scene.add(new T.HemisphereLight(0xfffcf6, 0xbaa889, 1.65));
-  const sun = new T.DirectionalLight(0xffebca, 2.25);
+  scene.add(new T.HemisphereLight(0xfffcf6, 0xdcb38c, 1.48));
+  // Cool fill keeps the near-black coat readable on the shaded side.
+  const fill = new T.DirectionalLight(0xd6e6ff, 0.85);
+  fill.position.set(14, 7, -9);
+  scene.add(fill);
+  const sun = new T.DirectionalLight(0xffebca, 2.65);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
     left: -14,
@@ -229,5 +274,5 @@ export function course(scene: T.Scene) {
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.normalBias = 0.015;
   scene.add(sun, sun.target);
-  return sun;
+  return { sun, wind: grounds(scene) };
 }

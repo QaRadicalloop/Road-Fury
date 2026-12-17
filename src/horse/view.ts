@@ -1,7 +1,8 @@
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { colors, Horse, track } from "./race";
+import { dust, canvasMap } from "./detail";
+import { colors, Horse, track, cadence, rearDuration } from "./race";
 import { course } from "./course";
 const ball = new T.SphereGeometry(1, 16, 12);
 function jockey(body: T.Object3D, i: number) {
@@ -55,6 +56,30 @@ function jockey(body: T.Object3D, i: number) {
   shape(upper, black, 0, 0.51, 0.479, 0.12, 0.049, 0.108, 0.2);
   shape(upper, skin, 0, 0.465, 0.557, 0.026, 0.03, 0.032, 0.2);
   shape(upper, "#763f36", 0, 0.431, 0.534, 0.034, 0.006, 0.016);
+  // Race silks with a stitched bib facing the chase camera.
+  const bib = new T.Mesh(
+    new T.PlaneGeometry(0.214, 0.205),
+    new T.MeshStandardMaterial({
+      map: canvasMap(256, 256, (c) => {
+        c.fillStyle = "#fff9e9";
+        c.fillRect(0, 0, 256, 256);
+        c.strokeStyle = silk;
+        c.lineWidth = 8;
+        c.strokeRect(6, 6, 244, 244);
+        c.fillStyle = "#101524";
+        c.textAlign = "center";
+        c.font = "bold 193px Arial";
+        c.fillText(String(i + 1), 128, 205);
+      }),
+    }),
+  );
+  bib.rotation.order = "YXZ";
+  bib.rotation.set(-0.77, Math.PI, 0);
+  bib.position.set(0, 0.313, 0.063);
+  upper.add(bib);
+  shape(upper, black, 0, 0.045, 0.015, 0.173, 0.035, 0.137, 0.74);
+  shape(upper, white, 0, 0.404, 0.331, 0.106, 0.05, 0.091, 0.77);
+  shape(upper, black, 0, 0.556, 0.41, 0.137, 0.025, 0.137, 0.17);
   const reins: (() => void)[] = [];
   const head = body.getObjectByName("Head")!;
   const up = new T.Vector3(0, 1, 0);
@@ -62,6 +87,14 @@ function jockey(body: T.Object3D, i: number) {
     shape(upper, skin, s * 0.102, 0.48, 0.44, 0.018, 0.034, 0.025);
     shape(upper, black, s * 0.097, 0.445, 0.46, 0.01, 0.075, 0.013, -0.59);
     shape(upper, "#455669", s * 0.056, 0.51, 0.564, 0.058, 0.038, 0.019, 0.16);
+    shape(upper, white, s * 0.2, 0.14, 0.484, 0.063, 0.067, 0.022, -0.27);
+    shape(anchor, black, s * 0.33, -0.43, 0.13, 0.064, 0.042, 0.074, 0.54);
+    const stirrup = new T.Mesh(
+      new T.TorusGeometry(0.083, 0.008, 6, 20),
+      new T.MeshStandardMaterial({ color: 0xe7dfcc, metalness: 0.32 }),
+    );
+    stirrup.position.set(s * 0.334, -0.493, 0.19);
+    anchor.add(stirrup);
     const leather = new T.Mesh(
       new T.CylinderGeometry(0.009, 0.009, 1, 6),
       materials.get(black),
@@ -111,7 +144,7 @@ export async function createView(canvas: HTMLCanvasElement) {
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(49, 1, 0.06, 530);
-  const sun = course(scene);
+  const { sun, wind } = course(scene);
   const resize = () => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.35, 1600 / innerWidth));
     renderer.setSize(innerWidth, innerHeight, false);
@@ -131,8 +164,9 @@ export async function createView(canvas: HTMLCanvasElement) {
         if (o.material.name === "Number") o.visible = false;
         if (o.material.name === "Coat" || o.material.name === "Hair") {
           o.material = o.material.clone();
+          o.material.roughness = o.material.name === "Coat" ? 0.43 : 0.54;
           o.material.color.set(
-            ["#ffffff", "#695e60", "#ffa661", "#997669", "#ecba9b", "#eddfce"][
+            ["#ffcfaa", "#93919b", "#ffa865", "#9e736a", "#e8a272", "#ffeeeb"][
               i
             ],
           );
@@ -143,10 +177,17 @@ export async function createView(canvas: HTMLCanvasElement) {
       }
     });
     const { upper: top, reins } = jockey(body, i);
-    const clips = ["Idle", "Walk", "Trot", "Gallop"].map((name) =>
+    const hoofDust = dust(scene, body);
+    const clips = ["Idle", "Walk", "Trot", "Gallop", "Rear"].map((name) =>
       mixer.clipAction(T.AnimationClip.findByName(model.animations, name)!),
     );
-    let action = clips[0].play();
+    clips[4].setLoop(T.LoopOnce, 1);
+    clips[4].clampWhenFinished = true;
+    let action = clips[0].play(),
+      lean = 0,
+      turn = 0,
+      side = 1;
+    action.time = i * 0.51;
     scene.add(body);
     let runoff = 0,
       dist = 0,
@@ -159,7 +200,11 @@ export async function createView(canvas: HTMLCanvasElement) {
       me: number,
     ) => {
       body.visible = !h.out && (!preview || i === 0);
-      if (!body.visible) return;
+      if (!body.visible) {
+        hoofDust(dt, 0, true);
+        return;
+      }
+      const previous = lane;
       const a = reset || preview ? 1 : 1 - Math.exp(-dt * 18);
       runoff = h.finish ? Math.min(2.4, runoff + dt) : 0;
       const slowing = 1 - runoff / 2.4;
@@ -171,39 +216,79 @@ export async function createView(canvas: HTMLCanvasElement) {
         a;
       const { x, z, t } = track(dist, lane);
       body.position.set(x, 0, z);
-      body.rotation.y = t;
+
       const speed = preview ? 0 : h.v * slowing;
-      const clip = clips[speed < 0.5 ? 0 : speed < 4 ? 1 : speed < 8 ? 2 : 3];
+      const rearing = !preview && h.rear > 0;
+      const phase = rearing ? 1 - h.rear / rearDuration : 0;
+      const lift = Math.sin(Math.PI * phase) ** 2;
+      const clip =
+        clips[
+          rearing ? 4 : speed < 0.5 ? 0 : speed < 4 ? 1 : speed < 8 ? 2 : 3
+        ];
       if (clip !== action) {
-        action.fadeOut(0.18);
-        action = clip.reset().fadeIn(0.18).play();
+        action.fadeOut(0.145);
+        action = clip.reset().fadeIn(0.145).play();
+        if (rearing) side = lane >= 0 ? 1 : -1;
+        else action.time = i * 0.13 * clip.getClip().duration;
       }
-      action.timeScale = speed > 8 ? 0.72 + speed * 0.022 : 1;
+      if (rearing) {
+        action.time = phase * action.getClip().duration;
+        action.timeScale = 0;
+      } else
+        action.timeScale =
+          speed < 0.5 ? 1 : cadence(speed) * action.getClip().duration;
       mixer.update(dt);
-      top.rotation.x =
-        speed > 1
-          ? Math.sin((action.time * 2 * Math.PI) / action.getClip().duration) *
-              0.083 +
-            (h.sprint ? 0.14 : 0)
-          : -0.13;
+      const stride = Math.sin(
+        (action.time * 2 * Math.PI) / action.getClip().duration,
+      );
+      const steer =
+        dt > 0 && !reset ? T.MathUtils.clamp((lane - previous) / dt, -4, 4) : 0;
+      turn = T.MathUtils.damp(
+        turn,
+        speed > 1 ? Math.atan2(steer, Math.max(speed, 9)) : 0,
+        8,
+        dt,
+      );
+      lean = T.MathUtils.damp(
+        lean,
+        dist % 400 > 200 ? Math.min(0.12, speed ** 2 * 0.00032) : 0,
+        5,
+        dt,
+      );
+      body.rotation.set(0, t + turn, -lean * 0.44, "YXZ");
+      const pace = Math.min(1, speed / 13);
+      top.rotation.x = T.MathUtils.damp(
+        top.rotation.x,
+        -0.14 + pace * (0.24 + (h.sprint ? 0.13 : 0)) + 0.52 * lift,
+        11,
+        dt,
+      );
+      top.position.y = pace * (0.036 + 0.031 * stride);
+      top.position.z = pace * 0.022 * stride;
+      top.rotation.z = -lean - turn * 0.31;
+      hoofDust(dt, speed, reset);
       for (const update of reins) update();
       if (i === me) {
         sun.target.position.set(x, 0, z);
-        sun.position.set(x + (preview ? 18 : -14), 21, z + 12);
+        sun.position.set(x + (preview ? 18 : -14), 17, z + 12);
         const angle = preview
           ? 1.14 + 0.22 * Math.sin(performance.now() * 0.00033)
-          : t + Math.PI;
-        const zoom = preview ? 4.8 : 6.4 + speed * 0.059;
+          : t + Math.PI + side * lift * 1.12;
+        const zoom = preview ? 4.41 : 6.12 + speed * 0.043 - lift * 0.34;
         const offset = preview ? -1.29 : 0;
         camera.position.set(
           x + Math.sin(angle) * zoom + Math.cos(angle) * offset,
-          preview ? 1.54 : 3.25,
+          preview ? 1.51 : 2.85 + pace * 0.03 * stride - lift * 0.98,
           z + Math.cos(angle) * zoom - Math.sin(angle) * offset,
         );
         camera.lookAt(
-          x + Math.cos(angle) * offset + (preview ? 0 : Math.sin(t) * 4),
-          preview ? 1.31 : 1.15,
-          z - Math.sin(angle) * offset + (preview ? 0 : Math.cos(t) * 4),
+          x +
+            Math.cos(angle) * offset +
+            (preview ? 0 : Math.sin(t) * 3.6 * (1 - lift)),
+          preview ? 1.31 : 1.32 + 0.32 * lift,
+          z -
+            Math.sin(angle) * offset +
+            (preview ? 0 : Math.cos(t) * 3.6 * (1 - lift)),
         );
       }
     };
@@ -216,6 +301,7 @@ export async function createView(canvas: HTMLCanvasElement) {
       fn(pack[i], dt, preview, focus !== last || pack[me].s === 0, focus),
     );
     last = focus;
+    wind(dt);
     renderer.render(scene, camera);
   };
 }

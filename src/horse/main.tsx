@@ -1,3 +1,4 @@
+import { cadence } from "./race";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 import "@fontsource/anton/latin-400.css";
@@ -87,6 +88,11 @@ function pause() {
     refresh();
   }
 }
+function rear() {
+  if (paused || mode !== "race" || race.time < 0 || race.done) return;
+  if (room && !room.host) room.hostLink?.send({ rear: true });
+  else keys |= 16;
+}
 const controls: Record<string, number> = {
   w: 1,
   arrowup: 1,
@@ -100,6 +106,7 @@ const controls: Record<string, number> = {
 window.onkeydown = (e) => {
   if (mode !== "race") return;
   if (e.key === "Escape" && !e.repeat) pause();
+  if (e.key.toLowerCase() === "u" && !e.repeat) rear();
   const k = controls[e.key.toLowerCase()];
   if (k) {
     e.preventDefault();
@@ -122,9 +129,12 @@ function pad(label: string, k: number) {
     <button
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
-        keys |= k;
+        if (k === 16) rear();
+        else keys |= k;
       }}
-      onLostPointerCapture={() => (keys &= ~k)}
+      onLostPointerCapture={() => {
+        if (k !== 16) keys &= ~k;
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {label}
@@ -197,7 +207,7 @@ function App() {
               <p>
                 W / ↑　Gallop　 ·　 A D　Steer
                 <br />
-                Hold Shift while galloping to sprint.
+                Shift to sprint　 ·　 U to rear
               </p>
               {best > 0 && <small>BEST　{best.toFixed(2)} s</small>}
             </>
@@ -296,13 +306,20 @@ function App() {
           </div>
           <div id="meter">
             <b>{Math.round(h.v * 3.6)} km/h</b>　
-            {h.sprint ? "Sprint" : h.draft ? "Draft" : "Stamina"}{" "}
+            {h.rear > 0 || h.stopping
+              ? "Rearing"
+              : h.sprint
+                ? "Sprint"
+                : h.draft
+                  ? "Draft"
+                  : "Stamina"}{" "}
             <progress max="100" value={h.energy} />
           </div>
           <div id="pads">
             <div>
               {pad("◀", 2)}
               {pad("▶", 4)}
+              {pad("Rear", 16)}
             </div>
             <div>
               {pad("Sprint", 8)}
@@ -318,7 +335,10 @@ function App() {
           ) : h.finish > 0 ? (
             <strong>Finished · {h.finish.toFixed(2)} s</strong>
           ) : (
-            h.v < 1 && race.time < 5 && <label>Hold W or Gallop to run</label>
+            !h.rear &&
+            !h.stopping &&
+            h.v < 1 &&
+            race.time < 5 && <label>Hold W or Gallop to run</label>
           )}
         </>
       )}
@@ -365,13 +385,15 @@ async function start() {
         acc += dt;
         while (acc >= 1 / 60) {
           race.tick(input);
+          keys &= 15;
+          for (let n = 0; n < input.length; n++) input[n] &= 15;
           acc -= 1 / 60;
         }
       }
       room?.sync(now, keys);
       const horse = race.horses[me];
       if (!horse.finish && horse.v > 1) {
-        const next = beat + (dt * horse.v) / 7.5;
+        const next = beat + dt * cadence(horse.v);
         for (const f of [0, 0.19, 0.41, 0.61])
           if (Math.floor(next - f) > Math.floor(beat - f)) thump(f ? 113 : 84);
         beat = next;

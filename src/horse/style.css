@@ -205,6 +205,7 @@ label {
   bottom: 4%;
 }
 #pads button {
+  color: white;
   background: #071816a8;
   border-radius: 2em;
   min-height: 10vh;

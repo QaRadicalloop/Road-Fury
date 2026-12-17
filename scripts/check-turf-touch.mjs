@@ -59,6 +59,11 @@ try {
     type: "touchEnd",
     touchPoints: [],
   });
+  await p.getByRole("button", { name: "Rear", exact: true }).tap();
+  await p.getByText(/Rearing/).waitFor({ timeout: 6000 });
+  await p.waitForTimeout(1720);
+  await snap("mobile-rear");
+  await p.getByText(/Rearing/).waitFor({ state: "hidden", timeout: 6500 });
   await p.getByText("Pause", { exact: true }).tap();
   await p.getByText("Paused", { exact: true }).waitFor();
   await p.getByText("Resume", { exact: true }).tap();
@@ -67,7 +72,7 @@ try {
   await p.getByText("Quick Race", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS bike menu, touch gallop, sprint, steering, pause, return to bike menu",
+    "PASS bike menu, touch gallop, sprint, steering, rear, pause, return to bike menu",
   );
 } finally {
   await b.close();

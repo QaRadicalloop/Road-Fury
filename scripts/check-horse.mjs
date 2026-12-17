@@ -63,6 +63,18 @@ try {
   await a.waitForTimeout(5500);
   await snap("derby");
   console.log("start", await a.locator("#hud").innerText());
+  const rider = ps.at(-1);
+  await rider.keyboard.press("u");
+  await rider.getByText(/Rearing/).waitFor({ timeout: 6500 });
+  await rider.waitForTimeout(1210);
+  await rider.screenshot({ path: ".temp/rear.jpg" });
+  await rider.getByText(/Rearing/).waitFor({ state: "hidden", timeout: 6000 });
+  await rider.waitForFunction(
+    () => parseInt(document.querySelector("#meter b").textContent) > 15,
+    undefined,
+    { timeout: 7500 },
+  );
+  console.log("Rear and return to gallop passed");
   await a.keyboard.down("Shift");
   await a.waitForTimeout(10000);
   await a.keyboard.up("Shift");

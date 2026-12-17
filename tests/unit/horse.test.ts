@@ -37,6 +37,24 @@ test("a timed sprint and an inside pass can beat the solo field", () => {
   expect(d.done).toBe(true);
   expect([...d.horses].sort(order)[0]).toBe(h);
 });
+test("rear slows a moving horse, holds ground and resumes without skipping distance", () => {
+  const race = new Derby(["Host", "Guest"]);
+  for (let i = 0; i < 440; i++) race.tick([1, 9]);
+  const guest = race.horses[1];
+  expect(guest.v).toBeGreaterThan(10);
+  race.tick([1, 17]);
+  expect(guest.stopping).toBe(true);
+  for (let i = 0; i < 60; i++) race.tick([1, 1]);
+  const stop = guest.s;
+  expect(guest.rear).toBeGreaterThan(0);
+  expect(guest.v).toBe(0);
+  for (let i = 0; i < 75; i++) race.tick([1, 17]);
+  expect(guest.s).toBe(stop);
+  for (let i = 0; i < 110; i++) race.tick([1, 1]);
+  expect(guest.s).toBeGreaterThan(stop);
+  expect(guest.rear).toBe(0);
+  expect(race.horses[0].rear).toBe(0);
+});
 test("inactive racer gets DNF and cannot hold the field indefinitely", () => {
   const d = new Derby(["One"]);
   for (let i = 0; i < 7400; i++) d.tick([]);

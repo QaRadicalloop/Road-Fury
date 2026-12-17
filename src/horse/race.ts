@@ -14,6 +14,16 @@ export const colors = [
   "#ae4ad1",
   "#36bfd3",
 ];
+export const rearDuration = 2.2;
+export function cadence(speed: number) {
+  return speed < 0.5
+    ? 0
+    : speed < 4
+      ? Math.max(0.42, speed / 2.1)
+      : speed < 8
+        ? 1.24 + (speed - 4) * 0.115
+        : 1.65 + (speed - 8) * 0.063;
+}
 export const length = 800,
   R = 200 / Math.PI;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -47,6 +57,9 @@ export function field(humans: string[]) {
     sprint: false,
     draft: false,
     out: false,
+    rear: 0,
+    stopping: false,
+    cooldown: 0,
   }));
 }
 export type Horse = ReturnType<typeof field>[number];
@@ -70,6 +83,24 @@ export class Derby {
       if (h.out || h.finish) continue;
       const keys = inputs[i] || 0,
         others = pack.filter((o) => o !== h && !o.out && !o.finish);
+      h.cooldown = Math.max(0, h.cooldown - dt);
+      if (keys & 16 && !h.cooldown && !h.bot) {
+        h.stopping = true;
+        h.cooldown = 4.5;
+      }
+      if (h.stopping) {
+        h.sprint = false;
+        h.v = Math.max(0, h.v - dt * 24);
+        if (h.v === 0) {
+          h.stopping = false;
+          h.rear = rearDuration;
+        }
+      }
+      if (h.rear > 0) {
+        h.rear = Math.max(0, h.rear - dt);
+        h.draft = false;
+        continue;
+      }
       const front = others.find(
         (o) => Math.abs(o.lane - h.lane) < 1.2 && o.s > h.s && o.s - h.s < 8,
       );
@@ -92,7 +123,7 @@ export class Derby {
       )
         h.lane = lane;
       h.draft = !!front && front.s - h.s > 2.7;
-      const go = h.bot || !!(keys & 1);
+      const go = !h.stopping && (h.bot || !!(keys & 1));
       const dash = h.bot
         ? h.s > 550 + i * 20 || (this.time + i * 3) % 15 < 2.5
         : !!(keys & 8);
@@ -107,7 +138,8 @@ export class Derby {
           (h.draft ? 0.65 : 0) -
           (h.bot ? i * 0.108 : 0)
         : 0;
-      h.v += clamp(target - h.v, -dt * 5, dt * (h.sprint ? 5.6 : 4));
+      if (!h.stopping)
+        h.v += clamp(target - h.v, -dt * 5, dt * (h.sprint ? 5.6 : 4));
       let ds = h.v * dt * (h.s % 400 >= 200 ? R / (R - h.lane) : 1);
       for (const o of others)
         if (

@@ -162,6 +162,8 @@ export class Room {
           energy: h.energy,
           finish: h.finish,
           out: !!h.out,
+          rear: Number.isFinite(h.rear) ? h.rear : 0,
+          stopping: !!h.stopping,
           sprint: !!h.sprint,
           draft: !!h.draft,
         }));
@@ -191,7 +193,9 @@ export class Room {
         clearTimeout(deadline);
         this.guests.set(c, this.roster.push(clean(m.join)) - 1);
         this.publish();
-      } else if (Number.isInteger(m.keys)) this.inputs[slot] = m.keys & 15;
+      } else if (m.rear === true && this.race) this.inputs[slot] |= 16;
+      else if (Number.isInteger(m.keys))
+        this.inputs[slot] = (this.inputs[slot] & 16) | (m.keys & 15);
     });
     const lost = () => {
       clearTimeout(deadline);
