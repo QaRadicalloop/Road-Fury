@@ -3,6 +3,8 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
 const live = process.argv.includes("--live");
+const reverse = process.argv.includes("--reverse");
+const relay = process.argv.includes("--relay");
 const finish = process.argv.includes("--finish");
 const server = live
   ? null
@@ -28,6 +30,48 @@ try {
     ["Host", "Guest"].map(async (name) => {
       const p = await b.newPage({ viewport: { width: 930, height: 540 } });
       p.setDefaultTimeout(150000);
+      if (process.argv.includes("--public-route"))
+        await p.addInitScript(() => {
+          const send = WebSocket.prototype.send;
+          WebSocket.prototype.send = function (data) {
+            if (typeof data === "string" && data.includes(" typ host ")) return;
+            return send.call(this, data);
+          };
+        });
+      if (reverse && name === "Guest")
+        await p.addInitScript(() => {
+          // Drop both directions of ICE for guest-initiated offers only.
+          const send = WebSocket.prototype.send;
+          const outgoing = new Set();
+          WebSocket.prototype.send = function (data) {
+            if (typeof data === "string" && data.startsWith("{")) {
+              const { type, payload } = JSON.parse(data);
+              if (type === "OFFER") outgoing.add(payload.connectionId);
+              if (type === "CANDIDATE" && outgoing.has(payload.connectionId))
+                return;
+            }
+            return send.call(this, data);
+          };
+          window.RTCPeerConnection = class extends RTCPeerConnection {
+            async addIceCandidate(candidate) {
+              if (this.localDescription?.type === "offer") return;
+              return super.addIceCandidate(candidate);
+            }
+            async createAnswer(options) {
+              window.returnPath = this;
+              return super.createAnswer(options);
+            }
+          };
+        });
+      if (relay)
+        await p.addInitScript(() => {
+          window.RTCPeerConnection = class extends RTCPeerConnection {
+            constructor(config) {
+              super({ ...config, iceTransportPolicy: "relay" });
+              window.testConnection = this;
+            }
+          };
+        });
       if (name === "Guest" && process.argv.includes("--slow-join")) {
         await p.addInitScript(() => {
           const send = RTCDataChannel.prototype.send;
@@ -88,6 +132,29 @@ try {
     .getByText("Ready", { exact: true })
     .first()
     .waitFor({ timeout: 60000 });
+  if (relay)
+    for (const p of [a, g]) {
+      const types = await p.evaluate(async () => {
+        const stats = await window.testConnection.getStats();
+        const transport = [...stats.values()].find(
+          (t) => t.type === "transport" && t.selectedCandidatePairId,
+        );
+        const pair = stats.get(transport?.selectedCandidatePairId);
+        return [
+          stats.get(pair?.localCandidateId)?.candidateType,
+          stats.get(pair?.remoteCandidateId)?.candidateType,
+        ];
+      });
+      assert.deepEqual(types, ["relay", "relay"]);
+      console.log("Verified selected TURN route", types);
+    }
+  if (reverse) {
+    assert.equal(
+      await g.evaluate(() => window.returnPath?.connectionState),
+      "connected",
+    );
+    console.log("Host-initiated return path connected");
+  }
   await click(g, "Ready");
   await a.getByText("Ready", { exact: true }).waitFor({ timeout: 18000 });
   await a.screenshot({ path: ".temp/lobby.png" });

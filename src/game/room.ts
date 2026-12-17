@@ -123,7 +123,11 @@ class Session {
   close() {
     clearInterval(this.timer);
     clearTimeout(this.timeout);
-    this.peer?.destroy();
+    if (this.links.size && !this.view?.r.result) {
+      // Give the ordered channel time to deliver the notice before teardown.
+      this.send({ type: "host-left" }, true);
+      window.setTimeout(() => this.peer?.destroy(), 300);
+    } else this.peer?.destroy();
   }
   fail(s: string) {
     if (active !== this || this.view?.r.result) return;
@@ -206,7 +210,7 @@ class Session {
       if (active !== this) return;
       const peer = (this.peer = new Peer(this.me.id, {
         secure: true,
-        config: { iceServers },
+        config: { iceServers, iceCandidatePoolSize: 1 },
       }));
       peer.on("error", (e) => {
         if (active !== this) return;
@@ -239,126 +243,166 @@ class Session {
         } else {
           clearTimeout(this.timeout);
           this.progress("Looking for the host…");
-          const blocked =
-            "No WebRTC route to the host. Try the same non-guest Wi-Fi or a shared hotspot. Restricted networks may need a TURN relay.";
-          const conn = (this.server = peer.connect(prefix + room().code, {
+          const conn = peer.connect(prefix + room().code, {
             reliable: true,
             serialization: "json",
-          }));
+            metadata: { callback: this.callback },
+          });
+          this.watchHost(conn);
           this.timeout = window.setTimeout(() => {
-            const answered = conn.peerConnection?.remoteDescription;
             this.retryJoin(
-              conn.open
+              this.server?.open
                 ? "The host did not confirm your place. Ask them to reopen the lobby."
-                : answered
-                  ? blocked
+                : this.answered || conn.peerConnection?.remoteDescription
+                  ? "No WebRTC route in either direction. Try switching one device from Wi-Fi to mobile data, then reconnect."
                   : "No answer from the host. Ask them to keep the lobby open and share a fresh code.",
             );
           }, joinWindow);
-          conn.on("iceStateChanged", (state) => {
-            if (active !== this || room().status !== "connecting") return;
-            if (state === "checking")
-              this.progress("Host found. Checking network routes…");
-            if (state === "failed") this.retryJoin(blocked);
-          });
-          conn.on("open", () => {
-            if (active !== this) return;
-            this.progress("Connected. Waiting for the host to confirm…");
-            conn.send({ type: "join", player: this.me });
-          });
-          conn.on("data", (data) => {
-            if (active === this) this.fromHost(data);
-          });
-          conn.on("close", () =>
-            this.retryJoin(
-              room().status === "connecting"
-                ? blocked
-                : "The host closed the room or disconnected.",
-            ),
-          );
-          conn.on("error", () => this.retryJoin(blocked));
         }
       });
       peer.on("connection", (conn) => {
-        if (active !== this || !room().host) {
-          conn.close();
-          return;
-        }
-        const id = conn.peer;
-        const deadline = window.setTimeout(() => {
-          if (this.links.get(id) !== conn) conn.close();
-        }, joinWindow + 5000);
-        conn.on("data", (data: any) => {
-          if (active !== this || !data) return;
-          const { players, status } = room();
-          if (this.links.get(id) !== conn) {
-            if (
-              data.type !== "join" ||
-              !validMember(data.player) ||
-              data.player.id !== id ||
-              this.links.has(id)
-            ) {
-              conn.close();
-              return;
-            }
-            if (status !== "lobby" || players.length >= 12) {
-              conn.send({ type: "closed" });
-              return;
-            }
-            clearTimeout(deadline);
-            this.links.set(id, conn);
-            update({
-              players: [
-                ...players,
-                {
-                  id,
-                  bike: data.player.bike,
-                  name: data.player.name,
-                  ready: false,
-                  manual: data.player.manual,
-                },
-              ],
-            });
-            this.publish();
-            return;
-          }
-          const index = players.findIndex((o) => o.id === id);
-          if (
-            data.type === "ready" &&
-            status === "lobby" &&
-            typeof data.value === "boolean"
-          ) {
-            update({
-              players: players.map((o) =>
-                o.id === id ? { ...o, ready: data.value } : o,
-              ),
-            });
-            this.publish();
-          }
-          if (data.type === "loaded" && this.board) this.loaded.add(id);
-          if (data.type === "input" && this.running && index > 0)
-            this.board?.control(index, data);
-        });
-        const drop = () => {
-          clearTimeout(deadline);
-          if (active !== this || this.links.get(id) !== conn) return;
-          this.links.delete(id);
-          const { players } = room();
-          if (this.board) {
-            this.loaded.add(id);
-            this.board.drop(players.findIndex((o) => o.id === id));
-            if (!this.links.size) this.fail("All other riders left the race.");
-          } else {
-            update({ players: players.filter((o) => o.id !== id) });
-            this.publish();
-          }
-        };
-        conn.on("close", drop);
-        conn.on("error", drop);
+        if (active !== this) return conn.close();
+        if (room().host) {
+          this.watchGuest(conn, true);
+        } else if (
+          room().status === "connecting" &&
+          !this.server &&
+          conn.peer === prefix + room().code &&
+          conn.metadata?.reply === this.callback
+        ) {
+          this.answered = true;
+          this.progress("Host found. Trying a connection from the host…");
+          this.watchHost(conn);
+        } else conn.close();
       });
     } catch {
       this.fail("WebRTC is unavailable. Try Chrome or Edge over HTTPS.");
     }
+  }
+  // Bind a host-initiated return offer to this specific join attempt.
+  readonly callback = crypto.randomUUID();
+  answered = false;
+  watchHost(conn: DataConnection) {
+    conn.on("iceStateChanged", (state) => {
+      if (active !== this || this.server || state !== "checking") return;
+      this.answered = true;
+      this.progress("Host found. Checking network routes…");
+    });
+    conn.on("open", () => {
+      if (active !== this || this.server) return conn.close();
+      // Only the first usable channel may join or deliver game state.
+      this.server = conn;
+      this.progress("Connected. Waiting for the host to confirm…");
+      conn.send({ type: "join", player: this.me });
+    });
+    conn.on("data", (data) => {
+      if (active === this && this.server === conn) this.fromHost(data);
+    });
+    const lost = () => {
+      if (active !== this || this.server !== conn) return;
+      this.retryJoin("The host closed the room or disconnected.");
+    };
+    conn.on("close", lost);
+    conn.on("error", lost);
+  }
+  watchGuest(conn: DataConnection, incoming: boolean) {
+    const id = conn.peer;
+    const token = conn.metadata?.callback;
+    // A new offer in the opposite direction gathers a second set of ICE
+    // candidates. Keep the original alive until a channel actually wins.
+    const callbackTimer =
+      incoming &&
+      typeof token === "string" &&
+      /^[a-f0-9-]{36}$/.test(token) &&
+      /^rf3d-v1-[a-f0-9-]{36}$/.test(id)
+        ? window.setTimeout(() => {
+            if (
+              active !== this ||
+              !this.peer?.open ||
+              conn.open ||
+              room().status !== "lobby" ||
+              this.links.has(id)
+            )
+              return;
+            const reverse = this.peer.connect(id, {
+              reliable: true,
+              serialization: "json",
+              metadata: { reply: token },
+            });
+            if (reverse) this.watchGuest(reverse, false);
+          }, 4000)
+        : undefined;
+    conn.on("open", () => clearTimeout(callbackTimer));
+    const deadline = window.setTimeout(() => {
+      if (this.links.get(id) !== conn) conn.close();
+    }, joinWindow + 5000);
+    conn.on("data", (data: any) => {
+      if (active !== this || !data) return;
+      const { players, status } = room();
+      if (this.links.get(id) !== conn) {
+        if (
+          data.type !== "join" ||
+          !validMember(data.player) ||
+          data.player.id !== id ||
+          this.links.has(id)
+        ) {
+          conn.close();
+          return;
+        }
+        if (status !== "lobby" || players.length >= 12) {
+          conn.send({ type: "closed" });
+          return;
+        }
+        clearTimeout(deadline);
+        this.links.set(id, conn);
+        update({
+          players: [
+            ...players,
+            {
+              id,
+              bike: data.player.bike,
+              name: data.player.name,
+              ready: false,
+              manual: data.player.manual,
+            },
+          ],
+        });
+        this.publish();
+        return;
+      }
+      const index = players.findIndex((o) => o.id === id);
+      if (
+        data.type === "ready" &&
+        status === "lobby" &&
+        typeof data.value === "boolean"
+      ) {
+        update({
+          players: players.map((o) =>
+            o.id === id ? { ...o, ready: data.value } : o,
+          ),
+        });
+        this.publish();
+      }
+      if (data.type === "loaded" && this.board) this.loaded.add(id);
+      if (data.type === "input" && this.running && index > 0)
+        this.board?.control(index, data);
+    });
+    const drop = () => {
+      clearTimeout(deadline);
+      if (active !== this || this.links.get(id) !== conn) return;
+      this.links.delete(id);
+      const { players } = room();
+      if (this.board) {
+        this.loaded.add(id);
+        this.board.drop(players.findIndex((o) => o.id === id));
+        if (!this.links.size) this.fail("All other riders left the race.");
+      } else {
+        update({ players: players.filter((o) => o.id !== id) });
+        this.publish();
+      }
+    };
+    conn.on("close", drop);
+    conn.on("error", drop);
   }
   send(data: unknown, final = false) {
     this.links.forEach((c) => {
@@ -388,6 +432,10 @@ class Session {
   }
   fromHost(data: any) {
     if (!data) return;
+    if (data.type === "host-left") {
+      this.fail("The host closed the room.");
+      return;
+    }
     if (data.type === "closed") {
       this.fail("Room full or already racing.");
       return;
