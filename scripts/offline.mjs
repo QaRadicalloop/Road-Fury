@@ -6,7 +6,7 @@ const output = await build({
   build: {
     write: false,
     assetsInlineLimit: 120000,
-    rollupOptions: { input: "index.html", output: { inlineDynamicImports: true } },
+    rollupOptions: { output: { inlineDynamicImports: true } },
   },
 });
 const files = output.output;

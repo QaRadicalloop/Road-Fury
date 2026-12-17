@@ -180,7 +180,7 @@ function Menu() {
         <div className="tourTitle">
           <i /> Indian highway <span>/</span> Mountain Pass
         </div>
-        <nav style={location.protocol === "file:" ? undefined : {transform:"scaleY(.88)", transformOrigin:"top left"}}>
+        <nav>
           <button
             className="careerBtn"
             onClick={() => go("career")}
@@ -198,7 +198,6 @@ function Menu() {
           <button className="onlineBtn" onClick={() => go("online")}>
             Multiplayer
           </button>
-          {location.protocol !== "file:" && <button style={{color:"#ffcb70"}} onClick={() => location.assign("./horse.html")}>Horse Racing</button>}
           <button onClick={() => go("garage")}>Garage</button>
           <button onClick={() => go("settings")}>Settings</button>
           <button onClick={() => go("stats")}>Player Statistics</button>
