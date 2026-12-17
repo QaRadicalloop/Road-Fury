@@ -28,6 +28,25 @@ try {
     ["Host", "Guest"].map(async (name) => {
       const p = await b.newPage({ viewport: { width: 930, height: 540 } });
       p.setDefaultTimeout(150000);
+      if (name === "Guest" && process.argv.includes("--slow-join")) {
+        await p.addInitScript(() => {
+          const send = RTCDataChannel.prototype.send;
+          let attempts = 0;
+          RTCDataChannel.prototype.send = function (data) {
+            const text =
+              typeof data === "string" ? data : new TextDecoder().decode(data);
+            if (text.includes('"type":"join"')) {
+              // Lose the first request. Deliver the retry after the old 12s deadline.
+              if (++attempts === 1) return;
+              setTimeout(() => {
+                if (this.readyState === "open") send.call(this, data);
+              }, 14000);
+              return;
+            }
+            return send.call(this, data);
+          };
+        });
+      }
       p.on("pageerror", (e) => {
         console.log(e.message);
         errors.push(e.message);
@@ -61,10 +80,14 @@ try {
   await click(g, "Join room");
   await g.getByPlaceholder("8 characters").fill(code);
   await click(g, "Connect");
+  if (process.argv.includes("--slow-join")) {
+    await g.getByText(/Retry 2\/2/).waitFor({ timeout: 50000 });
+    console.log("Retry observed after lost join");
+  }
   await g
     .getByText("Ready", { exact: true })
     .first()
-    .waitFor({ timeout: 38000 });
+    .waitFor({ timeout: 60000 });
   await click(g, "Ready");
   await a.getByText("Ready", { exact: true }).waitFor({ timeout: 18000 });
   await a.screenshot({ path: ".temp/lobby.png" });

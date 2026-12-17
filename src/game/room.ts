@@ -12,6 +12,7 @@ import {
   validRoster,
 } from "./match";
 
+const joinWindow = 22000;
 const prefix = "rf3d-v1-";
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const codeOK = (code: string) =>
@@ -91,7 +92,12 @@ class Session {
   me: Member;
   last = performance.now();
   running = false;
-  constructor(name: string, bike: number, code: string) {
+  constructor(
+    name: string,
+    bike: number,
+    code: string,
+    readonly retry = false,
+  ) {
     const host = !code;
     const id = prefix + (host ? randomCode() : crypto.randomUUID());
     this.me = {
@@ -124,18 +130,84 @@ class Session {
     leaveRoom(s);
     go("online");
   }
+  retryJoin(reason: string) {
+    if (active !== this) return;
+    if (room().host || room().status !== "connecting" || this.retry) {
+      this.fail(reason);
+      return;
+    }
+    // Fresh peer and ICE state. Ignore late events from the previous attempt.
+    const code = room().code;
+    active = undefined;
+    this.close();
+    active = new Session(this.me.name, this.me.bike, code, true);
+    void active.connect();
+  }
+  progress(step: string) {
+    update({ notice: (this.retry ? "Retry 2/2 · " : "") + step });
+  }
   async connect() {
+    this.progress("Contacting matchmaking…");
     this.timeout = window.setTimeout(
       () =>
-        this.fail(
-          "Connection timed out. Check the code or try another network.",
+        this.retryJoin(
+          "Matchmaking did not respond. Check your internet connection and try again.",
         ),
-      30000,
+      15000,
     );
     try {
-      const { Peer } = await import("peerjs");
+      const { Peer, util } = await import("peerjs");
+      const iceServers: RTCIceServer[] = [
+        ...util.defaultConfig.iceServers,
+        { urls: "stun:stun1.l.google.com:19302" },
+      ];
+      for (const server of util.defaultConfig.iceServers) {
+        if (Array.isArray(server.urls)) {
+          const tcp = server.urls
+            .filter((url) => /^turn:[^?]+$/.test(url))
+            .map((url) => url + "?transport=tcp");
+          if (tcp.length) iceServers.push({ ...server, urls: tcp });
+        }
+      }
+      // Optional deployment-owned HTTPS endpoint issuing temporary TURN credentials.
+      const url = import.meta.env.VITE_TURN_ENDPOINT;
+      if (url?.startsWith("https://")) {
+        try {
+          const response = await fetch(url, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(3000),
+          });
+          if (response.ok) {
+            const servers = await response.json();
+            if (Array.isArray(servers)) {
+              for (const s of servers) {
+                const urls = [s?.urls]
+                  .flat()
+                  .filter(
+                    (u) => typeof u === "string" && /^turns?:[^\s]+$/.test(u),
+                  );
+                if (
+                  urls.length &&
+                  typeof s.username === "string" &&
+                  typeof s.credential === "string"
+                )
+                  iceServers.push({
+                    urls,
+                    username: s.username,
+                    credential: s.credential,
+                  });
+              }
+            }
+          }
+        } catch {
+          /* Direct connections still work without the optional relay. */
+        }
+      }
       if (active !== this) return;
-      const peer = (this.peer = new Peer(this.me.id, { secure: true }));
+      const peer = (this.peer = new Peer(this.me.id, {
+        secure: true,
+        config: { iceServers },
+      }));
       peer.on("error", (e) => {
         if (active !== this) return;
         if (e.type === "unavailable-id" && room().host) {
@@ -149,32 +221,62 @@ class Session {
           return;
         }
         if (room().status === "connecting")
-          this.fail("Could not connect to matchmaking. Try again.");
+          this.retryJoin(
+            "Unable to connect to matchmaking. Check your network and try again.",
+          );
       });
       peer.on("disconnected", () => {
         if (active === this && !this.view)
-          this.fail("Matchmaking disconnected. Reopen the room to try again.");
+          this.retryJoin(
+            "Matchmaking disconnected. Reopen the room to try again.",
+          );
       });
       peer.on("open", () => {
         if (active !== this) return;
         if (room().host) {
           clearTimeout(this.timeout);
-          update({ status: "lobby", players: [this.me] });
+          update({ status: "lobby", players: [this.me], notice: "" });
         } else {
+          clearTimeout(this.timeout);
+          this.progress("Looking for the host…");
+          const blocked =
+            "No WebRTC route to the host. Try the same non-guest Wi-Fi or a shared hotspot. Restricted networks may need a TURN relay.";
           const conn = (this.server = peer.connect(prefix + room().code, {
             reliable: true,
             serialization: "json",
           }));
-          conn.on("open", () => conn.send({ type: "join", player: this.me }));
+          this.timeout = window.setTimeout(() => {
+            const answered = conn.peerConnection?.remoteDescription;
+            this.retryJoin(
+              conn.open
+                ? "The host did not confirm your place. Ask them to reopen the lobby."
+                : answered
+                  ? blocked
+                  : "No answer from the host. Ask them to keep the lobby open and share a fresh code.",
+            );
+          }, joinWindow);
+          conn.on("iceStateChanged", (state) => {
+            if (active !== this || room().status !== "connecting") return;
+            if (state === "checking")
+              this.progress("Host found. Checking network routes…");
+            if (state === "failed") this.retryJoin(blocked);
+          });
+          conn.on("open", () => {
+            if (active !== this) return;
+            this.progress("Connected. Waiting for the host to confirm…");
+            conn.send({ type: "join", player: this.me });
+          });
           conn.on("data", (data) => {
             if (active === this) this.fromHost(data);
           });
           conn.on("close", () =>
-            this.fail("The host closed the room or disconnected."),
+            this.retryJoin(
+              room().status === "connecting"
+                ? blocked
+                : "The host closed the room or disconnected.",
+            ),
           );
-          conn.on("error", () =>
-            this.fail("Could not reach the host. Try another network."),
-          );
+          conn.on("error", () => this.retryJoin(blocked));
         }
       });
       peer.on("connection", (conn) => {
@@ -185,7 +287,7 @@ class Session {
         const id = conn.peer;
         const deadline = window.setTimeout(() => {
           if (this.links.get(id) !== conn) conn.close();
-        }, 12000);
+        }, joinWindow + 5000);
         conn.on("data", (data: any) => {
           if (active !== this || !data) return;
           const { players, status } = room();
@@ -302,7 +404,12 @@ class Session {
       data.route <= 4
     ) {
       clearTimeout(this.timeout);
-      update({ players: data.players, route: data.route, status: "lobby" });
+      update({
+        players: data.players,
+        route: data.route,
+        status: "lobby",
+        notice: "",
+      });
     }
     if (
       data.type === "start" &&

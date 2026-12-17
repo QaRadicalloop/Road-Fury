@@ -10,6 +10,14 @@ Start with 2–12 riders. Keep the host tab active and the device awake. Everyon
 
 Room discovery uses PeerJS public signaling and WebRTC. Players need internet access, a compatible browser and networks that permit a peer connection. A firewall or unavailable signaling service can prevent joining. The game runs without accounts or a game database. Only share invites with trusted friends. Players exchange nicknames, bike choices and gameplay data, and WebRTC can reveal network addresses. The host controls simulation, and local saves can be edited, so this is for casual races.
 
+### If joining stalls
+
+Keep the host lobby open and use the latest code. Guests retry a stalled handshake once. If the game reports no WebRTC route, try the same non-isolated Wi-Fi network or a shared phone hotspot. Some networks block all available routes. The game tries PeerJS defaults plus a second Google STUN address and TCP transport for PeerJS TURN.
+
+For deployments that need additional relay capacity, set the GitHub Actions repository variable `VITE_TURN_ENDPOINT` and rebuild. Use a public HTTPS URL on a service you control that allows the game origin over CORS and returns an array of RTCIceServer objects with TURN URLs, a username and short-lived credentials. Rate-limit issuance. The endpoint URL is visible to every browser. Never put permanent credentials or a provider API key in it. No custom relay is required for direct play.
+
+Run `node scripts/check-rooms.mjs --slow-join` to drop the first join message and delay the next by 14 seconds.
+
 ## Save and restore
 
 Coins, owned bikes, selection, settings and history save automatically in the current browser profile. Open **Player Statistics → Export save** to keep a JSON backup outside the browser. Download a fresh copy after changes. In the new browser or after reinstalling, choose **Player Statistics → Import save**, review the totals and confirm **Replace progress**. Import overwrites the current save. Browser data loss cannot be reversed without a previous export. There is no automatic cloud sync.
