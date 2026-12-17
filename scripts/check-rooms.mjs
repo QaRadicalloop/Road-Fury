@@ -1,0 +1,168 @@
+import { createServer } from "vite";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { readFile, mkdir } from "node:fs/promises";
+const live = process.argv.includes("--live");
+const finish = process.argv.includes("--finish");
+const server = live
+  ? null
+  : await createServer({
+      server: { port: 4195, host: "127.0.0.1", strictPort: true },
+    });
+await server?.listen();
+const url = live
+  ? "https://qaradicalloop.github.io/Road-Fury/"
+  : "http://127.0.0.1:4195/?qa=1";
+const b = await chromium.launch({
+  channel: "chrome",
+  args: [
+    "--enable-unsafe-swiftshader",
+    "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding",
+  ],
+});
+const errors = [];
+await mkdir(".temp", { recursive: true });
+try {
+  const [a, g] = await Promise.all(
+    ["Host", "Guest"].map(async (name) => {
+      const p = await b.newPage({ viewport: { width: 930, height: 540 } });
+      p.setDefaultTimeout(150000);
+      p.on("pageerror", (e) => {
+        console.log(e.message);
+        errors.push(e.message);
+      });
+      p.on("console", (m) => {
+        if (m.type() === "error") console.log(name, m.text().slice(0, 120));
+      });
+      await p.addInitScript(() =>
+        localStorage.setItem(
+          "roadFury.v1",
+          JSON.stringify({
+            version: 1,
+            coins: 321,
+            owned: [0, 1],
+            settings: { quality: 0, resolution: 65, mute: true },
+          }),
+        ),
+      );
+      await p.goto(url, { waitUntil: "commit" });
+      await p.getByText("Multiplayer", { exact: true }).click();
+      await p.getByPlaceholder("Your nickname").fill(name);
+      return p;
+    }),
+  );
+  const click = (p, name) =>
+    p.getByRole("button", { name, exact: true }).click({ timeout: 120000 });
+  await a.locator(".room select").selectOption("1");
+  await click(a, "Open lobby");
+  const code = await a.locator(".mp-code strong").innerText({ timeout: 40000 });
+  assert.equal(code.length, 8);
+  await click(g, "Join room");
+  await g.getByPlaceholder("8 characters").fill(code);
+  await click(g, "Connect");
+  await g
+    .getByText("Ready", { exact: true })
+    .first()
+    .waitFor({ timeout: 38000 });
+  await click(g, "Ready");
+  await a.getByText("Ready", { exact: true }).waitFor({ timeout: 18000 });
+  await a.screenshot({ path: ".temp/lobby.png" });
+  console.log("Two browsers joined and ready");
+  await click(a, "Start race");
+  await Promise.all([a, g].map((p) => p.waitForSelector("#hud")));
+  await a.keyboard.down("w");
+  await g.keyboard.down("w");
+  await g.waitForTimeout(9500);
+  if (!live) {
+    for (const p of [a, g]) {
+      await p.waitForFunction(
+        () => window.qa.state().race?.player.v > 2,
+        undefined,
+        { timeout: 30000 },
+      );
+      const stats = await p.evaluate(() => {
+        const r = window.qa.state().race;
+        return [r.player.s, r.ai[0].s, r.ai[0].name, r.remoteBikes[0], r.rank];
+      });
+      console.log(stats);
+      assert(stats[0] > 0 && stats[1] > 0);
+    }
+  }
+  await a.screenshot({ path: ".temp/host-racing.png" });
+  await g.screenshot({ path: ".temp/guest-racing.png" });
+  if (finish) {
+    await Promise.all(
+      [a, g].map((p) =>
+        p
+          .getByText("Room results", { exact: true })
+          .waitFor({ timeout: 200000 }),
+      ),
+    );
+    const saves = await Promise.all(
+      [a, g].map((p) =>
+        p.evaluate(() => JSON.parse(localStorage.getItem("roadFury.v1"))),
+      ),
+    );
+    console.log(
+      "finishes",
+      saves.map((d) => [d.history[0].rank, d.coins]),
+    );
+    assert.deepEqual(
+      saves.map((d) => d.history[0].rank),
+      [1, 2],
+    );
+    assert(saves.every((d) => d.coins > 321 && d.races === 1));
+    await a.screenshot({ path: ".temp/room-results.png" });
+  }
+  await a.keyboard.up("w");
+  await g.keyboard.up("w");
+  if (!finish) await a.keyboard.press("Escape");
+  await click(a, "Main Menu");
+  if (!finish)
+    await g
+      .getByText(/host closed|disconnected|Lost contact/i)
+      .first()
+      .waitFor({ timeout: 40000 });
+  await click(a, "Player Statistics");
+  const download = a.waitForEvent("download");
+  await click(a, "Export save");
+  const file = await download;
+  const path = await file.path();
+  const contents = JSON.parse(await readFile(path, "utf8"));
+  if (!finish) assert.equal(contents.data.coins, 321);
+  if (!live)
+    await a.evaluate(() =>
+      window.qa.set({
+        data: { ...window.qa.state().data, coins: 0, owned: [0] },
+      }),
+    );
+  await a.locator(".saves input").setInputFiles(path);
+  await click(a, "Replace progress");
+  const d = await a.evaluate(() =>
+    JSON.parse(localStorage.getItem("roadFury.v1")),
+  );
+  assert.equal(d.coins, contents.data.coins);
+  assert.deepEqual(d.owned, [0, 1]);
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS WebRTC, race, " +
+      (finish ? "finish" : "disconnect") +
+      ", export, restore",
+  );
+} catch (e) {
+  for (const c of b.contexts())
+    for (const p of c.pages())
+      console.log(
+        (
+          await p
+            .locator("body")
+            .innerText()
+            .catch(() => "")
+        ).slice(0, 430),
+      );
+  throw e;
+} finally {
+  await b.close();
+  await server?.close();
+}

@@ -30,6 +30,13 @@ export function inRange(p: Rider, q: Rider, attack: number) {
 }
 export class Race {
   id = crypto.randomUUID();
+  standings: { name: string; rank: number; time: number }[] = [];
+  remoteBikes: number[] = [];
+  remoteLift: number[] = [];
+  networkFrame?: (dt: number) => void;
+  transmit?: (key: string) => void;
+  strike?: (target: Rider, damage: number, side: number) => void;
+  position = 0;
   player = fighter(0, -1.48);
   ai = names.map((name, i) => ({
     ...fighter(
@@ -88,6 +95,7 @@ export class Race {
     this.to = to;
     this.gates = gates.filter((g) => g > from && g <= to);
     if (event.mode === "solo") this.ai = [];
+    if (event.mode === "online") this.traffic = [];
     for (const q of [this.player, ...this.ai, ...this.cops])
       q.prev = q.s += from;
     for (const car of this.traffic) car.s += from;
@@ -139,6 +147,7 @@ export class Race {
     this.camera = [2, 4, 0, 1, 2, 4][Math.floor(this.elapsed / 4) % 6];
   }
   get rank() {
+    if (this.position) return this.position;
     return 1 + this.ai.filter((q) => q.s > this.player.s || q.finished).length;
   }
   message(s: string) {
@@ -146,6 +155,7 @@ export class Race {
     this.msgTime = 1.6;
   }
   heatUp() {
+    if (this.event.mode === "online") return;
     if (!this.penalty) {
       if (!this.wanted)
         this.cops.forEach((c, i) => {
@@ -219,14 +229,16 @@ export class Race {
     if (!target) return false;
     const defending =
       "style" in target && target.style === 1 && target.cool === 0;
-    this.damage(
-      target,
-      (kick ? 26 : 16) *
-        (defending ? 0.58 : 1) *
-        (target === this.player ? 0.47 + this.difficulty * 0.18 : 1),
-      Math.sign(a),
-    );
-    target.v *= kick ? 0.78 : 0.9;
+    if (this.strike) this.strike(target, kick ? 26 : 16, Math.sign(a));
+    else
+      this.damage(
+        target,
+        (kick ? 26 : 16) *
+          (defending ? 0.58 : 1) *
+          (target === this.player ? 0.47 + this.difficulty * 0.18 : 1),
+        Math.sign(a),
+      );
+    if (!this.strike) target.v *= kick ? 0.78 : 0.9;
     if (p === this.player) {
       this.hits++;
       this.clean = false;
@@ -239,6 +251,11 @@ export class Race {
     return true;
   }
   press(k: string) {
+    if (this.transmit && k !== "c" && k !== "v") {
+      this.keys.add(k);
+      this.transmit(k);
+      return;
+    }
     if (k === "u" && !this.player.crash) this.player.liftTap = 0.78;
     this.keys.add(k);
     const a = ({ q: -1, e: 1, z: -2, x: 2 } as Record<string, number>)[k];
@@ -434,6 +451,7 @@ export class Race {
     this.penalty = Math.max(0, this.penalty - step);
     trafficTick(this.traffic, p.s, this.elapsed);
     for (let q of [p, ...this.ai]) {
+      if (q !== p && this.event.mode === "online") continue;
       tickRider(q);
       if (q.crash > 0) {
         q.crash = Math.max(0, q.crash - step);

@@ -1,6 +1,20 @@
 # Road Fury 3D
 
-A single-player WebGL2 arcade motorcycle racer built with React, TypeScript, Vite, React Three Fiber, Drei, Three.js, Rapier, Zustand and Web Audio. Everything runs on the client.
+A WebGL2 arcade motorcycle racer with single-player and private WebRTC races built with React, TypeScript, Vite, React Three Fiber, Drei, Three.js, Rapier, Zustand and Web Audio. Everything runs on the client.
+
+## Multiplayer
+
+Choose **Multiplayer**, enter a nickname and select a bike you own. Use **Open lobby** and share the eight-character code or copy the invite link. Friends choose **Join room**, enter the code, connect and press **Ready**. A link pre-fills the code. The host chooses one highway section or the full pass. Changing routes resets guest readiness.
+
+Start with 2–12 riders. Keep the host tab active and the device awake. Everyone loads the grid before the countdown starts. Each browser sends controls to the host, which runs the 60 Hz race and publishes snapshots about 20 times a second. Private races have nitro, wheelies, combat and damage on a clear road without AI, police or traffic. The pause menu only releases your controls. Everyone else keeps racing. Results are finalized once all riders finish or 45 seconds after the first finish. The host leaving ends the session. Guests who leave mid-race cannot rejoin that race.
+
+Room discovery uses PeerJS public signaling and WebRTC. Players need internet access, a compatible browser and networks that permit a peer connection. A firewall or unavailable signaling service can prevent joining. The game runs without accounts or a game database. Only share invites with trusted friends. Players exchange nicknames, bike choices and gameplay data, and WebRTC can reveal network addresses. The host controls simulation, and local saves can be edited, so this is for casual races.
+
+## Save and restore
+
+Coins, owned bikes, selection, settings and history save automatically in the current browser profile. Open **Player Statistics → Export save** to keep a JSON backup outside the browser. Download a fresh copy after changes. In the new browser or after reinstalling, choose **Player Statistics → Import save**, review the totals and confirm **Replace progress**. Import overwrites the current save. Browser data loss cannot be reversed without a previous export. There is no automatic cloud sync.
+
+Use `node scripts/check-rooms.mjs` to test a code-based race, host departure and backup restore. Add `--finish` for a complete competitive sprint or `--live` to use the published game. These checks use two Chrome contexts with independent temporary profiles and connect through the real signaling service.
 
 ## Play without a server
 

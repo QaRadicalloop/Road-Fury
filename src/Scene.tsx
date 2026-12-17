@@ -77,7 +77,10 @@ class Director {
     }
     const playing = page === "race";
     if (this.track && r) {
-      if (playing) {
+      if (r.networkFrame) {
+        r.networkFrame(dt);
+        this.acc = step;
+      } else if (playing) {
         this.acc += dt;
         while (this.acc >= step) {
           r.update();

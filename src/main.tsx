@@ -34,6 +34,9 @@ import "@fontsource/barlow-condensed/latin-800-italic.css";
 import "@fontsource/barlow-condensed/latin-900-italic.css";
 import "@fontsource/barlow/latin-600.css";
 import "./style.css";
+import "./online.css";
+import { Online, Saves } from "./Online";
+import { openInvite } from "./game/room";
 import "./tour.css";
 import { Events } from "./Events";
 import { stages, nextStage, stars, targetTime } from "./game/tour";
@@ -66,6 +69,7 @@ import { weatherNames } from "./game/weather";
 import { bind, inputs } from "./game/input";
 import { effect } from "./game/audio";
 bind();
+openInvite();
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 function Logo() {
   return (
@@ -191,6 +195,9 @@ function Menu() {
             <ChevronsRight />
           </button>
           <button onClick={() => go("quick")}>Quick Race</button>
+          <button className="onlineBtn" onClick={() => go("online")}>
+            Multiplayer
+          </button>
           <button onClick={() => go("garage")}>Garage</button>
           <button onClick={() => go("settings")}>Settings</button>
           <button onClick={() => go("stats")}>Player Statistics</button>
@@ -399,6 +406,7 @@ function Stats() {
           </div>
         ))}
       </div>
+      <Saves />
       <h3>Race history</h3>
       {!d.history.length ? (
         <p>Complete your first race to record a time.</p>
@@ -414,7 +422,9 @@ function Stats() {
                 ? "Stage " + (r.event.route + 1)
                 : r.event?.mode === "solo"
                   ? "Trial"
-                  : "Sprint"}
+                  : r.event?.mode === "online"
+                    ? "Multiplayer"
+                    : "Sprint"}
             </span>
             <span>{time(r.time)}</span>
             <Coin amount={r.earned} />
@@ -678,9 +688,24 @@ function Summary() {
           </div>
         ))}
       </div>
+      {r.event?.mode === "online" && (
+        <section>
+          <h3>Room results</h3>
+          {state().race!.standings.map((p, i) => (
+            <div className="mp-rider" key={i}>
+              <b>{p.rank ? "#" + p.rank : "DNF"}</b>
+              <span>{p.name}</span>
+              <span>{p.rank ? time(p.time) : "—"}</span>
+            </div>
+          ))}
+        </section>
+      )}
       <div className="actions">
-        <button className="primary" onClick={start}>
-          Race Again
+        <button
+          className="primary"
+          onClick={r.event?.mode === "online" ? () => go("online") : start}
+        >
+          {r.event?.mode === "online" ? "Multiplayer" : "Race Again"}
         </button>
         {career ? (
           <button onClick={() => go("career")}>Career tour</button>
@@ -710,8 +735,9 @@ class GraphicsBoundary extends Component<{ children: React.ReactNode }> {
   }
 }
 function App() {
-  const { page, ready, progress, error, data, saveError, preparingRace, race } = useStore();
-  const waiting = preparingRace && (page==="garage" || !!race);
+  const { page, ready, progress, error, data, saveError, preparingRace, race } =
+    useStore();
+  const waiting = preparingRace && (page === "garage" || !!race);
   return (
     <>
       <div id="scene">
@@ -734,7 +760,13 @@ function App() {
           ) : (
             <>
               <progress value={progress} max={100} />
-              <small>{progress === 0 ? "Starting 3D engine…" : progress === 100 ? "Preparing the grid…" : "Loading · " + progress + "%"}</small>
+              <small>
+                {progress === 0
+                  ? "Starting 3D engine…"
+                  : progress === 100
+                    ? "Preparing the grid…"
+                    : "Loading · " + progress + "%"}
+              </small>
             </>
           )}
         </div>
@@ -747,7 +779,9 @@ function App() {
           }}
         >
           {page !== "race" && page !== "pause" && page !== "result" && <Top />}
-          {page === "menu" ? (
+          {page === "online" ? (
+            <Online />
+          ) : page === "menu" ? (
             <Menu />
           ) : page === "career" || page === "quick" ? (
             <Events career={page === "career"} />
@@ -801,16 +835,20 @@ function App() {
                 <Summary />
               ) : (
                 <>
-                  <h1>Paused</h1>
+                  <h1>
+                    {race?.networkFrame ? "Race continues online" : "Paused"}
+                  </h1>
                   <nav>
                     <button className="primary" onClick={back}>
                       <Play />
                       Resume
                     </button>
-                    <button onClick={start}>
-                      <RotateCcw />
-                      Restart
-                    </button>
+                    {!race?.networkFrame && (
+                      <button onClick={start}>
+                        <RotateCcw />
+                        Restart
+                      </button>
+                    )}
                     <button onClick={() => go("settings")}>
                       <Settings />
                       Settings

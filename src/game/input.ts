@@ -48,12 +48,12 @@ export function bind() {
   window.addEventListener("blur", () => {
     clear();
     orbit.drag = false;
-    if (state().page === "race") back();
+    if (state().page === "race" && !state().race?.networkFrame) back();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       clear();
-      if (state().page === "race") back();
+      if (state().page === "race" && !state().race?.networkFrame) back();
     }
   });
   window.addEventListener("deviceorientation", (e) => {

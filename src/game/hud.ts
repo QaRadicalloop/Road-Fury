@@ -74,6 +74,7 @@ export function hud(track: Track, w: number, h: number) {
     d,
     touch,
     r.event.mode,
+    r.ai.length,
     r.from,
     r.to,
     r.gates.length,
@@ -97,7 +98,7 @@ export function hud(track: Track, w: number, h: number) {
     label("ROAD", 30, 43, 29);
     label("FURY  3D", 93, 43, 29, accent);
     label(solo ? "TRIAL" : "POSITION", 32, 69, 15);
-    if (!solo) label("/ 12", 91, 110, 23);
+    if (!solo) label("/ " + (1 + r.ai.length), 91, 110, 23);
     label("GATES", 152, 69, 15);
     label("/ " + r.gates.length, 186, 110, 23);
     label("RACE TIME", W / 2, 35, 16, white, "center");

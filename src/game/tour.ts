@@ -28,7 +28,7 @@ export const routes = [...sections, "Full pass"].map((name, i) => ({
   to: gates[i] || 12000,
 }));
 export type EventSpec = {
-  mode: "race" | "solo" | "career" | "demo";
+  mode: "race" | "solo" | "career" | "demo" | "online";
   route: number;
   weather?: number;
 };

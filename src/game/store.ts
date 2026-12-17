@@ -114,6 +114,7 @@ export function reward(d: Save, r: Result): Save {
   };
 }
 export type Page =
+  | "online"
   | "menu"
   | "career"
   | "quick"
@@ -154,7 +155,7 @@ export const useStore = create<State>(() => ({
 }));
 export const state = useStore.getState,
   set = useStore.setState;
-function persist(data: Save) {
+export function persist(data: Save) {
   try {
     localStorage.setItem(storageKey, JSON.stringify(data));
     set({ saveError: false });
@@ -180,7 +181,9 @@ export function go(page: Page, preview = state().data.selected) {
   set({
     page,
     preview,
-    race: ["menu", "garage", "career", "quick"].includes(page) ? undefined : r,
+    race: ["menu", "garage", "career", "quick", "online"].includes(page)
+      ? undefined
+      : r,
   });
 }
 export function start() {

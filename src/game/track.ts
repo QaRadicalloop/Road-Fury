@@ -62,7 +62,7 @@ export class Track {
       ...r.ai.map(
         (q, i) =>
           new Mount(
-            (i + 1) % 4,
+            r.remoteBikes[i] ?? (i + 1) % 4,
             [0xf4c12b, 0x22c7dd, 0x9e40ed, 0xe0232c, 0x38c16a, 0xffffff][i % 6],
             true,
             12 + i * 7,
@@ -164,7 +164,12 @@ export class Track {
           return;
         }
       }
-      m.pose(q, !i && first, i ? 0 : r.wheelie, !i && r.result?.rank === 1);
+      m.pose(
+        q,
+        !i && first,
+        i ? (r.remoteLift[i - 1] ?? 0) : r.wheelie,
+        !i && r.result?.rank === 1,
+      );
       this.rigs[i].sync();
     };
     pose(p, 0);
@@ -319,7 +324,11 @@ export class Track {
     c.updateMatrixWorld();
     this.fresh = false;
     r.ai.forEach((q) => {
-      if (view !== 4 && q.s - s > 0.2 && q.s - s < 9) {
+      if (
+        view !== 4 &&
+        q.s - s > (r.networkFrame ? -2 : 0.2) &&
+        q.s - s < (r.networkFrame ? 35 : 9)
+      ) {
         const u = xyz(q.s, q.x, 2.12).project(c);
         if (u.z < 1 && Math.abs(u.x) < 1)
           this.labels.push({ x: u.x, y: u.y, hp: q.health, name: q.name });

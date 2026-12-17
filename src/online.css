@@ -1,0 +1,84 @@
+.menu main nav {
+  margin-top: 3vh;
+}
+.menu nav .onlineBtn {
+  color: #ffc23e;
+}
+.ui.online {
+  display: grid;
+  place-items: center;
+  padding-top: 8vh;
+}
+.room h1 {
+  margin: 0.12em 0 0.3em;
+}
+.room label,
+.mp-code,
+.mp-rider,
+.mp-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7em;
+  flex-wrap: wrap;
+}
+.mp-actions {
+  justify-content: flex-start;
+  margin: 0.7em 0;
+}
+.mp-actions button,
+.mp-code button,
+.room form button {
+  font-size: 1.06em;
+  padding: 0.65em 1.05em;
+  background: #303641;
+}
+.mp-actions .picked,
+.mp-actions button.primary,
+.room form button.primary {
+  background: var(--orange);
+  color: white;
+}
+.room form button.primary {
+  margin-top: 1em;
+}
+.room label {
+  font-size: 1em;
+  padding: 0.7em 0;
+}
+.room input,
+.room select {
+  width: 60%;
+  background: #0a0e15;
+  border: 1px solid #596473;
+  color: white;
+  padding: 0.6em;
+  font: inherit;
+  user-select: text;
+  touch-action: auto;
+}
+.mp-code strong {
+  user-select: all;
+  letter-spacing: 0.13em;
+  font: italic 900 2em var(--font);
+  color: #ffc23e;
+}
+.mp-rider {
+  padding: 0.55em 0;
+  border-bottom: 1px solid #ffffff30;
+}
+.mp-rider b,
+.room [role="status"],
+.saves [role="status"] {
+  color: #ffc23e;
+}
+.room p,
+.saves p {
+  font-size: 0.93em;
+  line-height: 1.45;
+  color: #cdd3de;
+}
+.saves {
+  border-top: 1px solid #ffffff30;
+  margin-top: 1em;
+}
