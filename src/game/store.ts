@@ -137,6 +137,7 @@ type State = {
   preview: number;
   race?: Race;
   progress: number;
+  preparingRace: boolean;
   ready: boolean;
   error: string;
   saveError: boolean;
@@ -146,6 +147,7 @@ export const useStore = create<State>(() => ({
   page: "menu",
   preview: 3,
   progress: 0,
+  preparingRace: false,
   ready: false,
   error: "",
   saveError: false,

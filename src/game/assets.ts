@@ -113,9 +113,9 @@ export async function assets(gl: T.WebGLRenderer, scene: T.Scene) {
   async function bike(i: number, initial = false) {
     const path = "assets/bike" + (i % 4) + (i > 3 ? "-lod" : "") + ".glb";
     const g = (
-      hosted && initial
+      hosted
         ? await loader.parseAsync(
-            await (await fetchStart(path)).arrayBuffer(),
+            await (await fetchStart(path, !initial)).arrayBuffer(),
             base,
           )
         : await loader.loadAsync(base + path)
@@ -149,24 +149,15 @@ export async function assets(gl: T.WebGLRenderer, scene: T.Scene) {
     "asphalt_02_nor_gl_2k",
     "grass",
   ];
-  const tasks: Array<() => Promise<unknown>> = [
+  // Only the showroom floor, sky, lighting and featured bike are visible
+  // on the menu. Load traffic and terrain while the player chooses a race.
+  const featured = selected || 7;
+  const menu = [
     lighting,
-    async () => {
-      pine = await image("pine", hosted);
-      pine.colorSpace = T.SRGBColorSpace;
-      pine.anisotropy = 4;
-    },
     async () => {
       sky = await image("sky", hosted);
       sky.colorSpace = T.SRGBColorSpace;
     },
-    async () => {
-      day = await image("day", hosted);
-      day.colorSpace = T.SRGBColorSpace;
-    },
-    ...[4, 5, 6, 7, ...(hosted ? [selected] : [0, 1, 2, 3])].map(
-      (i) => () => bike(i, true),
-    ),
     async () => {
       tar = await ground(maps[0], true, hosted);
     },
@@ -176,12 +167,27 @@ export async function assets(gl: T.WebGLRenderer, scene: T.Scene) {
     async () => {
       normal = await ground(maps[2], false, hosted);
     },
+    () => bike(featured, true),
+  ];
+  const raceFiles = [
+    async () => {
+      pine = await image("pine", hosted);
+      pine.colorSpace = T.SRGBColorSpace;
+      pine.anisotropy = 4;
+    },
+    async () => {
+      day = await image("day", hosted);
+      day.colorSpace = T.SRGBColorSpace;
+    },
+    ...[4, 5, 6, 7, ...(hosted ? [selected] : [0, 1, 2, 3])]
+      .filter((i) => i !== featured)
+      .map((i) => () => bike(i, true)),
     async () => {
       grass = await ground(maps[3], true, hosted);
     },
   ];
   if (!hosted) {
-    tasks.push(initPhysics);
+    const tasks = [...menu, ...raceFiles, initPhysics];
     let done = 0;
     await Promise.all(
       tasks.map(async (load) => {
@@ -192,66 +198,75 @@ export async function assets(gl: T.WebGLRenderer, scene: T.Scene) {
     kt.dispose();
     return;
   }
-  await runQueue(tasks, 3);
-  const remaining = [3, 0, 1, 2].filter((i) => i !== selected);
-  for (const i of remaining) models[i] = models[i + 4];
-  set({ progress: 100 });
-  // Original assets are optional upgrades. A failed transfer never removes
-  // the working texture or prevents entering a race.
-  const upgrades: Array<() => Promise<unknown>> = [
-    ...remaining.map((i) => () => bike(i)),
-    initPhysics,
-    async () => {
-      const high = await hdr(),
-        old = env;
-      scene.environment = env = high;
-      old.dispose();
-    },
-    ...(["sky", "pine", "day"] as const).map((name) => async () => {
-      const high = await image(name, false);
-      const current = { sky, pine, day }[name];
-      current.dispose();
-      current.image = high.image;
-      current.needsUpdate = true;
-    }),
-    ...maps.map((name, i) => async () => {
-      const high = await ground(name, i === 0 || i === 3, false);
-      const old = [tar, arm, normal, grass][i];
-      if (i === 0) tar = high;
-      if (i === 1) arm = high;
-      if (i === 2) normal = high;
-      if (i === 3) grass = high;
-      scene.traverse((o) => {
-        if (
-          !(o instanceof T.Mesh) ||
-          !(o.material instanceof T.MeshStandardMaterial)
-        )
-          return;
-        for (const slot of [
-          "map",
-          "normalMap",
-          "roughnessMap",
-          "aoMap",
-        ] as const)
-          if (o.material[slot] === old) o.material[slot] = high;
-      });
-      old.dispose();
-    }),
-  ];
-  window.setTimeout(() => {
-    void runQueue(
-      upgrades.map((load) => async () => {
-        try {
-          await load();
-        } catch {
-          console.warn(
-            "Full detail download unavailable. Keeping the loaded asset.",
-          );
-        }
+  await runQueue(menu, 4);
+  if (featured === 7) models[3] = models[7];
+  set({ preparingRace: true });
+  void finishRaceAssets().catch((error) => {
+    kt.dispose();
+    set({ error: String(error) });
+  });
+  async function finishRaceAssets() {
+    await runQueue(raceFiles, 3);
+    const remaining = [3, 0, 1, 2].filter((i) => i !== selected);
+    for (const i of remaining) models[i] = models[i + 4];
+    set({ progress: 100, preparingRace: false });
+    // Original assets are optional upgrades. A failed transfer never removes
+    // the working texture or prevents entering a race.
+    const upgrades: Array<() => Promise<unknown>> = [
+      ...remaining.map((i) => () => bike(i)),
+      initPhysics,
+      async () => {
+        const high = await hdr(),
+          old = env;
+        scene.environment = env = high;
+        old.dispose();
+      },
+      ...(["sky", "pine", "day"] as const).map((name) => async () => {
+        const high = await image(name, false);
+        const current = { sky, pine, day }[name];
+        current.dispose();
+        current.image = high.image;
+        current.needsUpdate = true;
       }),
-      2,
-    ).finally(() => kt.dispose());
-  }, 1000);
+      ...maps.map((name, i) => async () => {
+        const high = await ground(name, i === 0 || i === 3, false);
+        const old = [tar, arm, normal, grass][i];
+        if (i === 0) tar = high;
+        if (i === 1) arm = high;
+        if (i === 2) normal = high;
+        if (i === 3) grass = high;
+        scene.traverse((o) => {
+          if (
+            !(o instanceof T.Mesh) ||
+            !(o.material instanceof T.MeshStandardMaterial)
+          )
+            return;
+          for (const slot of [
+            "map",
+            "normalMap",
+            "roughnessMap",
+            "aoMap",
+          ] as const)
+            if (o.material[slot] === old) o.material[slot] = high;
+        });
+        old.dispose();
+      }),
+    ];
+    window.setTimeout(() => {
+      void runQueue(
+        upgrades.map((load) => async () => {
+          try {
+            await load();
+          } catch {
+            console.warn(
+              "Full detail download unavailable. Keeping the loaded asset.",
+            );
+          }
+        }),
+        2,
+      ).finally(() => kt.dispose());
+    }, 1000);
+  }
 }
 export function asphalt(menu = false) {
   const material = new T.MeshStandardMaterial({

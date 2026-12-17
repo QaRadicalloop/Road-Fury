@@ -1,7 +1,17 @@
+import { readFile,readdir } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
 import { preview } from "vite";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const live = process.argv.includes("--live");
+if(!live){
+  const packed=(await readdir("dist/start")).filter(f=>f.includes(".glb."));
+  assert.equal(packed.length,8);
+  for(const name of packed){
+    const raw=await readFile("dist/assets/"+name.split(".glb.")[0]+".glb");
+    assert(gunzipSync(await readFile("dist/start/"+name)).equals(raw),name);
+  }
+}
 const server = live
   ? null
   : await preview({
@@ -20,15 +30,18 @@ try {
       const errors = [],
         seen = new Set();
       let retried = false;
+      let unblock;
+      const gate = new Promise(resolve=>{unblock=resolve});
       if (block)
         await p.route("**/*", async (route) => {
           const url = route.request().url();
-          if (url.endsWith("/start/sky.webp") && !retried) {
+          if(new URL(url).pathname.endsWith("/start/pine.webp"))await gate;
+          if (new URL(url).pathname.endsWith("/start/sky.webp") && !retried) {
             retried = true;
             return route.abort();
           }
           if (
-            /(\.ktx2|\.hdr|\.jpg|\.png|rapier-.*\.js|bike[123]\.glb)$/.test(url)
+            /(\.ktx2|\.hdr|\.jpg|\.png|rapier-.*\.js|bike[123]\.glb(?:\..*\.bin)?)$/.test(url)
           )
             return route.abort();
           return route.continue();
@@ -69,10 +82,16 @@ try {
       );
       assert(await play.isVisible());
       assert(seen.has("/Road-Fury/start/light.bin"));
-      assert(seen.has("/Road-Fury/assets/bike0.glb"));
+      assert([...seen].some((path) => path.includes("bike3-lod.glb")));
       if (block) assert(retried);
       await play.click();
+      if(block){
+        await p.locator("#load").waitFor();
+        assert.equal(await p.locator("#hud").count(),0);
+        unblock();
+      }
       await p.waitForSelector("#hud");
+      assert([...seen].some((path) => path.includes("bike0.glb")));
       await p.keyboard.down("w");
       await p.waitForTimeout(8200);
       await p.screenshot({

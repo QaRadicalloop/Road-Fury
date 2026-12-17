@@ -710,7 +710,8 @@ class GraphicsBoundary extends Component<{ children: React.ReactNode }> {
   }
 }
 function App() {
-  const { page, ready, progress, error, data, saveError } = useStore();
+  const { page, ready, progress, error, data, saveError, preparingRace, race } = useStore();
+  const waiting = preparingRace && (page==="garage" || !!race);
   return (
     <>
       <div id="scene">
@@ -720,7 +721,7 @@ function App() {
           </Suspense>
         </GraphicsBoundary>
       </div>
-      {!ready ? (
+      {!ready || waiting || error ? (
         <div id="load">
           <Logo />
           {error ? (
@@ -733,7 +734,7 @@ function App() {
           ) : (
             <>
               <progress value={progress} max={100} />
-              <small>{progress===0 ? "Starting 3D engine…" : progress===100 ? "Preparing the grid…" : "Loading race · "+progress+"%"}</small>
+              <small>{progress === 0 ? "Starting 3D engine…" : progress === 100 ? "Preparing the grid…" : "Loading · " + progress + "%"}</small>
             </>
           )}
         </div>

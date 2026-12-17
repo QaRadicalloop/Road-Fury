@@ -6,7 +6,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { assets, env } from "./game/assets";
+import { assets, env, models } from "./game/assets";
 import { Display } from "./game/showroom";
 import { Track } from "./game/track";
 import { go, state, set, complete, useStore } from "./game/store";
@@ -198,7 +198,7 @@ function Driver() {
   const { gl, scene, camera } = useThree(),
     d = useRef<Director | null>(null);
   useEffect(() => {
-    assets(gl,scene)
+    assets(gl, scene)
       .then(() => {
         d.current = new Director(scene, camera as T.PerspectiveCamera, gl);
       })
@@ -209,6 +209,12 @@ function Driver() {
   }, []);
   useFrame(({ size }, dt) => {
     if (d.current) {
+      const { preparingRace, race, page } = state();
+      if (
+        preparingRace &&
+        (race || page === "garage" || !models[state().data.selected || 3])
+      )
+        return;
       d.current.frame(dt, size.width, size.height);
       if (!state().ready) set({ ready: true });
     }
