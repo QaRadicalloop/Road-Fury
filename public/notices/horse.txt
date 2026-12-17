@@ -1,0 +1,8 @@
+Emerald Park · Road Fury 3D
+assets/horse.glb — "Race Horse" by vinish.dev
+Source https://vinish.dev/free-3d-models/horses
+File https://vinish-models.pages.dev/horses/race-horse.glb
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+The original file is distributed unchanged. The game varies coat and cloth colors, hides the stock number, blends the supplied animations and attaches an original articulated jockey in Three.js. No endorsement is implied.
+The oval, rails, grandstand, dirt material, jockey and synthesized hoofbeats are original procedural work. Background, grass and pine textures reuse Road Fury assets.
