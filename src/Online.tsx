@@ -1,4 +1,13 @@
-import { useRef, useState } from "react";
+import {
+  choices,
+  colors,
+  parts,
+  previewRider,
+  savedLook,
+  standard,
+  type Look,
+} from "./game/look";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Copy, Download, Upload, Flag } from "lucide-react";
 import { bikes } from "./game/config";
 import { routes, profile } from "./game/tour";
@@ -90,6 +99,19 @@ export function Rematch() {
     </section>
   );
 }
+function Outfit({ look = standard }: { look?: Look }) {
+  return (
+    <div className="outfit">
+      <i
+        style={{
+          background: colors.top[look.top],
+          borderColor: colors.accessory[look.accessory],
+        }}
+      />
+      {parts.map((k) => choices[k][look[k]]).join(" · ")}
+    </div>
+  );
+}
 export function Online() {
   const { data, preparingRace } = useStore();
   const { code, status, id, host, players, notice, route } = useRoom();
@@ -97,6 +119,21 @@ export function Online() {
   const [entry, setEntry] = useState(code);
   const [map, pick] = useState(0);
   const [bike, setBike] = useState(data.selected);
+  const [look, change] = useState(savedLook);
+  const [editing, edit] = useState(false);
+  const [inspect, show] = useState("");
+  const rider = players.find((p) => p.id === inspect);
+  useEffect(() => {
+    previewRider.bike = rider?.bike ?? bike;
+    previewRider.look = rider
+      ? (rider.look ?? standard)
+      : editing
+        ? look
+        : undefined;
+    return () => {
+      previewRider.look = undefined;
+    };
+  }, [rider, bike, editing, look]);
   const [msg, setMsg] = useState("");
   const [joining, join] = useState(!!code);
   const ready = players.find((p) => p.id === id)?.ready;
@@ -109,10 +146,56 @@ export function Online() {
     }
   }
   return (
-    <article className="room">
+    <article className={editing || rider ? "room dressing" : "room"}>
       <small>INDIAN HIGHWAY &nbsp; / &nbsp; PRIVATE RACE</small>
       <h1>Multiplayer</h1>
-      {status === "idle" ? (
+      {editing ? (
+        <>
+          <h3>Rider studio</h3>
+          {parts.map((k) => (
+            <label key={k}>
+              {k[0].toUpperCase() + k.slice(1)}
+              <select
+                value={look[k]}
+                onChange={(e) =>
+                  change({ ...look, [k]: Number(e.target.value) })
+                }
+              >
+                {choices[k].map((item, i) => (
+                  <option key={item} value={i}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <div className="mp-actions">
+            <button
+              className="primary"
+              onClick={() => {
+                try {
+                  localStorage.setItem("roadFury.look", JSON.stringify(look));
+                } catch {
+                  setMsg(
+                    "Browser storage unavailable. Using this outfit for this session.",
+                  );
+                }
+                edit(false);
+              }}
+            >
+              Save outfit
+            </button>
+            <button
+              onClick={() => {
+                change(savedLook());
+                edit(false);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : status === "idle" ? (
         <>
           <div className="mp-actions">
             <button
@@ -132,7 +215,7 @@ export function Online() {
             onSubmit={(e) => {
               e.preventDefault();
               setMsg("");
-              connectRoom(name, bike, joining ? entry : "", map);
+              connectRoom(name, bike, joining ? entry : "", map, look);
             }}
           >
             <label>
@@ -157,6 +240,12 @@ export function Online() {
                 ))}
               </select>
             </label>
+            <div className="mp-actions">
+              <button type="button" onClick={() => edit(true)}>
+                Customize rider
+              </button>
+              <Outfit look={look} />
+            </div>
             {!joining && <MapPicker route={map} choose={pick} />}
             {joining && (
               <label>
@@ -222,12 +311,19 @@ export function Online() {
               </span>
               <span>{bikes[p.bike].name}</span>
               <b>{i === 0 ? "Host" : p.ready ? "Ready" : "Waiting"}</b>
+              <button
+                className="inspect"
+                aria-pressed={inspect === p.id}
+                onClick={() => show(inspect === p.id ? "" : p.id)}
+              >
+                <Outfit look={p.look} />
+                {inspect === p.id ? "Close" : "View 3D"}
+              </button>
             </div>
           ))}
           <p>
             Keep this tab open. No AI, traffic or police. Combat and nitro are
-            on. The race ends 45 seconds after the first finish or when everyone
-            finishes.
+            on. Results appear when everyone finishes or leaves the track.
           </p>
           <div className="mp-actions">
             {host ? (

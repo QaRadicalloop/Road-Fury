@@ -37,7 +37,14 @@ export function bind() {
       start();
       return;
     }
-    if (page === "race" && race && !race.demo && !e.ctrlKey && !e.metaKey) {
+    if (
+      page === "race" &&
+      race &&
+      !race.celebration &&
+      !race.demo &&
+      !e.ctrlKey &&
+      !e.metaKey
+    ) {
       if ([" ", "w", "s", "a", "d"].includes(k)) e.preventDefault();
       if (!e.repeat) race.press(k);
     }

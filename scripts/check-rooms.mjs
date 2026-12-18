@@ -122,6 +122,20 @@ try {
   const click = (p, name) =>
     p.getByRole("button", { name, exact: true }).click({ timeout: 120000 });
   await a.locator(".room select").selectOption("1");
+  await click(a, "Customize rider");
+  for (const [key, value] of Object.entries({
+    Character: "1",
+    Top: "4",
+    Pants: "2",
+    Shoes: "1",
+    Accessory: "2",
+  }))
+    await a
+      .getByRole("combobox", { name: key, exact: true })
+      .selectOption(value, { timeout: 10000 });
+  await a.waitForTimeout(900);
+  await a.screenshot({ path: ".temp/studio.png" });
+  await click(a, "Save outfit");
   if (rematch) {
     assert.equal(await a.locator(".mapPicker button").count(), 5);
     await a.locator(".mapPicker button").nth(2).click();
@@ -179,6 +193,15 @@ try {
   }
   await click(g, "Ready");
   await a.getByText("Ready", { exact: true }).waitFor({ timeout: 18000 });
+  assert.match(
+    await g.locator(".mp-rider").first().innerText(),
+    /Female · Ocean team T-shirt/i,
+  );
+  await g.locator(".inspect").first().click();
+  await g.locator(".dressing").waitFor();
+  await g.waitForTimeout(800);
+  await g.screenshot({ path: ".temp/guest-preview.png" });
+  await g.locator(".inspect").first().click();
   await a.screenshot({ path: ".temp/lobby.png" });
   console.log("Two browsers joined and ready");
   await click(a, "Start race");
@@ -214,6 +237,13 @@ try {
   await a.screenshot({ path: ".temp/host-racing.png" });
   await g.screenshot({ path: ".temp/guest-racing.png" });
   if (finish) {
+    await a.locator(".celebration").waitFor();
+    await a.waitForTimeout(2100);
+    await a.screenshot({ path: ".temp/celebration.png" });
+    assert.equal(await g.locator(".celebration").count(), 0);
+    await a.waitForTimeout(5200);
+    assert.match(await a.locator(".celebration").innerText(), /still racing/i);
+    await g.locator(".celebration").waitFor();
     await Promise.all(
       [a, g].map((p) =>
         p

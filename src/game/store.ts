@@ -231,10 +231,11 @@ export function complete(r: Result) {
     return;
   }
   persist(reward(state().data, r));
-  go("result");
+  if (!state().race?.celebration) go("result");
 }
 export function back() {
   const { page, race } = state();
+  if (page === "race" && race?.celebration) return;
   if (race?.demo) {
     go("menu");
     return;

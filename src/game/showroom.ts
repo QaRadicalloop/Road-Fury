@@ -1,6 +1,7 @@
 import * as T from "three";
 import { models, asphalt, glow, shadow, sky, release } from "./assets";
 import { skyline } from "./city";
+import { previewRider, type Look } from "./look";
 import { Mount } from "./rider";
 import { fighter } from "./physics";
 import { orbit, state } from "./store";
@@ -10,6 +11,7 @@ export class Display {
   room = new T.Group();
   bike = new T.Group();
   last = -1;
+  lastLook?: Look;
   lastModel?: T.Group;
   mount?: Mount;
   garage = false;
@@ -199,16 +201,34 @@ export class Display {
     const { page, preview, data } = state(),
       garage = page === "garage";
     if (this.garage !== garage) this.build(garage);
-    const i = garage ? preview : data.selected || 3;
-    if (this.last !== i || this.lastModel !== models[i]) {
+    const look = page === "online" ? previewRider.look : undefined;
+    const i =
+      look && models[previewRider.bike]
+        ? previewRider.bike
+        : garage
+          ? preview
+          : data.selected || 3;
+    if (
+      this.lastLook !== look ||
+      this.last !== i ||
+      this.lastModel !== models[i]
+    ) {
+      this.lastLook = look;
       this.lastModel = models[i];
       this.last = i;
       this.clearBike();
       if (garage) this.bike.add(models[i].clone());
       else {
-        this.mount = new Mount(i, i === 1 ? 0x0949e9 : 0xc40612);
+        this.mount = new Mount(
+          i,
+          i === 1 ? 0x0949e9 : 0xc40612,
+          false,
+          70,
+          look,
+        );
         this.mount.shade.visible = false;
         this.mount.pose({ ...fighter(0, 0), v: 26, lean: 0.16 });
+        if (look) this.mount.rider.bat.visible = false;
         this.bike.add(this.mount.root);
       }
       if (i) {
@@ -231,9 +251,11 @@ export class Display {
     }
     this.t += Math.min(0.05, dt);
     if (garage && !orbit.drag) orbit.angle += dt * 0.145;
-    this.bike.rotation.y = garage
-      ? -2.39 + orbit.angle
-      : -2.58 + Math.sin(this.t * 0.28) * 0.18;
+    this.bike.rotation.y = look
+      ? this.t * 0.56
+      : garage
+        ? -2.39 + orbit.angle
+        : -2.58 + Math.sin(this.t * 0.28) * 0.18;
     this.room.getObjectByName("contact")!.rotation.y = this.bike.rotation.y;
     this.dust.children.forEach((o, i) => {
       o.position.y = (o.position.y + dt * 0.043) % 1.3;
@@ -247,13 +269,16 @@ export class Display {
     let dist =
       ((garage ? 3.38 : 4.23) * Math.max(1, 1.64 / a)) /
       (garage ? orbit.zoom : 1);
+    if (look) dist = 3.9 * Math.max(1, 1.9 / a);
     c.position.set(0, garage ? 1.16 : 1.19, dist);
     c.lookAt(0, garage ? 0.54 : 0.716, 0);
     c.setViewOffset(
       a * 1000,
       1000,
-      (small ? -0.126 : garage ? -0.148 : -0.175) * a * 1000,
-      small ? 55 : garage ? 0 : -12,
+      (look ? (a < 1 ? 0 : -0.24) : small ? -0.126 : garage ? -0.148 : -0.175) *
+        a *
+        1000,
+      look ? (a < 1 ? 265 : 0) : small ? 55 : garage ? 0 : -12,
       a * 1000,
       1000,
     );

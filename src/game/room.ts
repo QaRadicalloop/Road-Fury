@@ -1,3 +1,4 @@
+import { savedLook, type Look } from "./look";
 import { sendRoster, rosterReader } from "./roster";
 import { routes } from "./tour";
 import type { Peer, DataConnection } from "peerjs";
@@ -43,14 +44,20 @@ export function leaveRoom(notice = "") {
   old?.close();
   update({ ...blank, notice });
 }
-export function connectRoom(name: string, bike: number, code = "", route = 0) {
+export function connectRoom(
+  name: string,
+  bike: number,
+  code = "",
+  route = 0,
+  look = savedLook(),
+) {
   leaveRoom();
   if (!state().data.owned.includes(bike) || state().preparingRace) return;
   if (code && !codeOK(code)) {
     update({ notice: "Enter the eight characters from the host." });
     return;
   }
-  active = new Session(name, bike, code);
+  active = new Session(name, bike, code, false, look);
   if (!code && Number.isInteger(route) && routes[route]) update({ route });
   void active.connect();
 }
@@ -108,6 +115,7 @@ class Session {
     bike: number,
     code: string,
     readonly retry = false,
+    look: Look = savedLook(),
   ) {
     const host = !code;
     const id = prefix + (host ? randomCode() : crypto.randomUUID());
@@ -115,6 +123,7 @@ class Session {
       id,
       name: name.trim() || "Rider",
       bike,
+      look,
       manual: state().data.settings.manual,
       ready: host,
     };
@@ -142,7 +151,7 @@ class Session {
   fail(s: string) {
     if (active !== this) return;
     leaveRoom(s);
-    if (state().page !== "result") go("online");
+    if (state().page !== "result" && !state().race?.result) go("online");
   }
   retryJoin(reason: string) {
     if (active !== this) return;
@@ -154,7 +163,7 @@ class Session {
     const code = room().code;
     active = undefined;
     this.close();
-    active = new Session(this.me.name, this.me.bike, code, true);
+    active = new Session(this.me.name, this.me.bike, code, true, this.me.look);
     void active.connect();
   }
   progress(step: string) {
@@ -378,6 +387,7 @@ class Session {
                 bike: data.player.bike,
                 name: data.player.name,
                 ready: false,
+                look: data.player.look,
                 manual: data.player.manual,
               },
             ],
@@ -417,7 +427,8 @@ class Session {
       if (this.board) {
         this.loaded.add(id);
         this.board.drop(players.findIndex((o) => o.id === id));
-        if (!this.links.size) this.fail("All other riders left the race.");
+        if (!this.links.size && !this.board.done)
+          this.fail("All other riders left the race.");
       } else {
         update({ players: players.filter((o) => o.id !== id) });
         this.publish();
@@ -623,7 +634,10 @@ class Session {
   }
   receive(snap: Frame) {
     const v = this.view!;
+    const before = v.r.celebration?.remaining;
     v.receive(snap);
+    if (v.r.celebration && before !== v.r.celebration.remaining)
+      set({ page: "race" });
     if (snap.done && v.r.result) {
       clearInterval(this.timer);
       const { players, host } = room();

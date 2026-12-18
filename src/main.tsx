@@ -818,8 +818,19 @@ function App() {
             <Garage />
           ) : page === "race" ? (
             <>
-              <canvas id="hud" />
-              {state().race?.demo ? (
+              {race?.celebration ? (
+                <div className="celebration">
+                  <strong>#{race.celebration.rank} &nbsp; Finish</strong>
+                  <span role="status">
+                    {race.celebration.remaining
+                      ? "Still racing · " + race.celebration.remaining
+                      : "All riders accounted for"}
+                  </span>
+                </div>
+              ) : (
+                <canvas id="hud" />
+              )}
+              {race?.celebration ? null : state().race?.demo ? (
                 <div className="demoBar">
                   <b>SHOWCASE &nbsp; / &nbsp; VELOCE V12</b>
                   <button onClick={back}>

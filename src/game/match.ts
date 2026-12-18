@@ -1,18 +1,22 @@
+import { type Look, validLook, standard } from "./look";
 import { Race } from "./race";
 import { fighter, Rider } from "./physics";
 import { clamp } from "./config";
 
+export const clipDuration = 6;
 export type Member = {
   id: string;
   name: string;
   bike: number;
   ready: boolean;
+  look?: Look;
   manual: boolean;
 };
 export const validId = (s: unknown): s is string =>
   typeof s === "string" && /^[a-z0-9-]{1,64}$/i.test(s);
 export const validMember = (m: any): m is Member =>
   validId(m?.id) &&
+  (m.look === undefined || validLook(m.look)) &&
   typeof m.name === "string" &&
   m.name.trim().length > 0 &&
   Number.isInteger(m.bike) &&
@@ -39,6 +43,8 @@ export function input(r: Race, press: string[] = []) {
 function grid(r: Race, players: Member[], me: number) {
   const opponents = players.filter((_, i) => i !== me);
   r.ai = r.ai.slice(0, opponents.length);
+  r.look = players[me].look ?? standard;
+  r.remoteLooks = opponents.map((o) => o.look ?? standard);
   r.remoteBikes = opponents.map((o) => o.bike);
   r.ai.forEach((o, i) => {
     o.name = opponents[i].name;
@@ -71,7 +77,7 @@ export type Frame = ReturnType<Match["snapshot"]>;
 export class Match {
   races: Race[];
   order: number[] = [];
-  firstFinish = 0;
+
   ticks = 0;
   last: number[];
   constructor(
@@ -159,12 +165,10 @@ export class Match {
         if (result.rank) {
           this.order.push(i);
           result.rank = this.order.length;
-          this.firstFinish ||= this.ticks;
         }
       }
     });
-    if (this.firstFinish && this.ticks - this.firstFinish >= 60 * 45)
-      this.races.forEach((_, i) => this.drop(i));
+
     this.sync();
   }
   get done() {
@@ -251,6 +255,8 @@ export function raceView(
   const goals = riders.map((q) => ({ ...q }));
   let initial = true;
   r.networkFrame = (dt) => {
+    if (r.celebration)
+      r.celebration.time = Math.min(clipDuration, r.celebration.time + dt);
     r.advanceSwing(dt);
     for (let i = 0; i < riders.length; i++) {
       const q = riders[i],
@@ -304,6 +310,13 @@ export function raceView(
       Object.assign(q, g, { s, x, prev: s, px: x }, pose);
     });
     initial = false;
+    if (own.end > 0) {
+      if (!r.celebration) {
+        r.keys.clear();
+        r.celebration = { time: 0, rank: own.end, remaining: 0 };
+      }
+      r.celebration.remaining = frame.rows.filter((row) => row.end < 0).length;
+    }
     if (own.end >= 0 && !frame.done)
       r.message(
         own.end

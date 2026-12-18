@@ -113,7 +113,7 @@ export function mix() {
       data: { settings: s },
     } = state(),
     t = ctx.currentTime,
-    active = r && page === "race";
+    active = r && !r.celebration && page === "race";
   const gain = (b: GainNode, n: number) => b.gain.setTargetAtTime(n, t, 0.042);
   gain(master, s.mute ? 0 : s.master * 0.009);
   gain(fx, s.effects * 0.009);

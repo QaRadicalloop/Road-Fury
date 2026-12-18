@@ -11,7 +11,7 @@ const finish = new T.MeshLambertMaterial({
 });
 export function distant(m: Mount) {
   const key = m.index + "-" + m.rider.color;
-  let geo = cache.get(key);
+  let geo = m.rider.look ? undefined : cache.get(key);
   if (!geo) {
     m.pose({ ...fighter(0, 0), v: 30 });
     m.body.updateMatrixWorld(true);
@@ -31,8 +31,9 @@ export function distant(m: Mount) {
       normal.getNormalMatrix(o.matrixWorld);
       let c = o.material.color;
       if (o.material.map)
-        c =
-          o.parent === m.rider.head
+        c = o.material.userData.tint
+          ? new T.Color(o.material.userData.tint)
+          : o.parent === m.rider.head
             ? new T.Color(m.rider.color)
             : new T.Color(0x242b38);
       for (let i = 0; i < p.count; i++) {
@@ -55,7 +56,7 @@ export function distant(m: Mount) {
       ["color", colors],
     ] as const)
       geo.setAttribute(name, new T.Float32BufferAttribute(data, 3));
-    cache.set(key, geo);
+    if (!m.rider.look) cache.set(key, geo);
   }
   return new T.Mesh(geo, finish);
 }

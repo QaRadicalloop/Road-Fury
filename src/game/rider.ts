@@ -104,9 +104,10 @@ export class Mount {
     color: number,
     low = false,
     num = 70,
+    look?: import("./look").Look,
   ) {
     const model = models[index + (low ? 4 : 0)].clone();
-    this.rider = new Suit(color, num, low);
+    this.rider = new Suit(color, num, low, look);
     if (index) this.body.add(numberPlate(num));
     this.body.add(model, this.rider.root, this.flame, this.tail);
     this.root.add(this.body, this.shade);
@@ -131,7 +132,7 @@ export class Mount {
           this.finish = o.material = o.material.clone();
       });
   }
-  pose(q: Rider, first = false, wheelie = 0, win = false) {
+  pose(q: Rider, first = false, wheelie = 0, win: boolean | number = false) {
     const b = bikes[this.index],
       lean = -q.lean,
       fall = q.crash ? Math.min(1, (2.6 - q.crash) * 3, q.crash * 2) : 0;

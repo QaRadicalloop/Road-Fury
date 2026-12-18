@@ -214,3 +214,67 @@
 .mirrorSwitch:focus-visible {
   outline-color: #ffc23e;
 }
+.room.dressing {
+  justify-self: start;
+  margin-left: 4vw;
+  width: min(46vw, 80vh);
+}
+.outfit {
+  flex: 1;
+  min-width: 9em;
+  text-transform: none;
+  font: 500 0.82em/1.5 system-ui;
+  color: #dde3ed;
+  text-align: left;
+  letter-spacing: 0;
+}
+.outfit i {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 3px solid;
+  border-radius: 50%;
+  margin-right: 0.5em;
+  vertical-align: middle;
+}
+.mp-rider .inspect {
+  width: 100%;
+  padding: 0.55em 0.8em;
+  justify-content: space-between;
+  gap: 0.65em;
+  background: #111926;
+  font-size: 0.97em;
+  color: #ffc23e;
+}
+.mp-rider .inspect[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--orange);
+}
+@media (max-aspect-ratio: 1/1) {
+  .room.dressing {
+    width: 92vw;
+    align-self: end;
+    max-height: 49vh;
+  }
+}
+.celebration {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1em;
+  border-block: 6vh solid #06070a;
+  padding: 3vh 5vw;
+  background: linear-gradient(transparent 65%, #050610bc);
+  text-transform: uppercase;
+  font: italic 900 clamp(14px, 2.7vh, 28px) var(--font);
+  letter-spacing: 0.05em;
+}
+.celebration strong {
+  font-size: 2.4em;
+  border-left: 0.12em solid var(--orange);
+  padding-left: 0.3em;
+}
+.celebration span {
+  color: #ffc23e;
+}

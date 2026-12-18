@@ -12,6 +12,7 @@ import { Track } from "./game/track";
 import { go, state, set, complete, useStore } from "./game/store";
 import { step } from "./game/physics";
 import { effect, mix } from "./game/audio";
+import { clipDuration } from "./game/match";
 import { Mirror } from "./game/mirror";
 import { hud } from "./game/hud";
 class Director {
@@ -81,6 +82,15 @@ class Director {
     if (this.track && r) {
       if (r.networkFrame) {
         r.networkFrame(dt);
+        if (
+          playing &&
+          r.result &&
+          r.celebration &&
+          r.celebration.time >= clipDuration
+        ) {
+          go("result");
+          return;
+        }
         this.acc = step;
       } else if (playing) {
         this.acc += dt;
@@ -96,7 +106,7 @@ class Director {
       }
       this.track.budget = quality === 0 || (s.adaptive && this.budget);
       this.track.frame(dt, this.acc / step);
-      if (playing && !r.demo) hud(this.track, w, h);
+      if (playing && !r.celebration && !r.demo) hud(this.track, w, h);
     } else this.display?.frame(dt);
     const fps = document.getElementById("fps");
     this.frames++;
@@ -178,7 +188,7 @@ class Director {
       !this.track?.budget || this.frames % 2 === 0 || !sun.shadow.map;
     if (this.post) this.post.render(dt);
     else gl.render(scene, camera);
-    if (playing && r && !r.demo && this.track) {
+    if (playing && r && !r.celebration && !r.demo && this.track) {
       this.mirror ??= new Mirror(gl);
       this.mirror.render(this.track, gl, w, h, dt);
     } else if (!r && this.mirror) {

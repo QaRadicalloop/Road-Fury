@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RigInstances } from "./rigInstances";
 import { distant } from "./lod";
+import { clipDuration } from "./match";
 import { Race } from "./race";
 import { Mount } from "./rider";
 import { World } from "./world";
@@ -59,7 +60,13 @@ export class Track {
     this.weather = new Weather(this.group, sky, day, glow, quality);
     this.group.add(this.world.root);
     this.mounts = [
-      new Mount(r.bike, [0xd70e19, 0x0949e9, 0xb91119, 0xdd0e12][r.bike]),
+      new Mount(
+        r.bike,
+        [0xd70e19, 0x0949e9, 0xb91119, 0xdd0e12][r.bike],
+        false,
+        70,
+        r.look,
+      ),
       ...r.ai.map(
         (q, i) =>
           new Mount(
@@ -67,6 +74,7 @@ export class Track {
             [0xf4c12b, 0x22c7dd, 0x9e40ed, 0xe0232c, 0x38c16a, 0xffffff][i % 6],
             true,
             12 + i * 7,
+            r.remoteLooks[i],
           ),
       ),
     ];
@@ -122,14 +130,35 @@ export class Track {
   frame(dt: number, alpha: number) {
     const { r, camera: c, sun } = this,
       settings = state().data.settings,
-      p = r.player,
+      clip = r.celebration,
+      t = clip ? clip.time / clipDuration : 0,
+      ease = t * t * (3 - 2 * t),
+      distance = r.to - 4 + 19 * t * (2 - t),
+      wheelie = 0.59 * Math.sin(Math.PI * Math.min(1, t * 1.24)) ** 2,
+      // Animate a local double. Never write stunt positions to the simulation.
+      p = clip
+        ? {
+            ...r.player,
+            s: distance,
+            prev: distance,
+            x: 0,
+            px: 0,
+            lean: 0,
+            slide: 0,
+            attack: 0,
+            hit: 0,
+            braking: 0,
+            boost: false,
+            v: 32 * (1 - t),
+          }
+        : r.player,
       s = p.prev + (p.s - p.prev) * alpha,
       x = p.px + (p.x - p.px) * alpha;
     const a = road(s);
     this.world.frame(s, r.elapsed, this.budget);
     sun.target.position.copy(a.c);
 
-    const view = r.keys.has("v") ? 4 : r.camera,
+    const view = clip ? 0 : r.keys.has("v") ? 4 : r.camera,
       first = view === 1;
     this.labels.length = 0;
     this.mirrorOnly.length = 0;
@@ -138,7 +167,9 @@ export class Track {
         l = q.prev + (q.s - q.prev) * alpha;
       m.root.visible =
         i === 0 ||
-        (l - s > -65 && l - s < (this.budget ? 82 : this.quality ? 160 : 100));
+        (!clip &&
+          l - s > -65 &&
+          l - s < (this.budget ? 82 : this.quality ? 160 : 100));
       if (
         i > 0 &&
         view !== 4 &&
@@ -169,9 +200,10 @@ export class Track {
       m.pose(
         q,
         !i && first,
-        i ? (r.remoteLift[i - 1] ?? 0) : r.wheelie,
-        !i && r.result?.rank === 1,
+        i ? (r.remoteLift[i - 1] ?? 0) : clip ? wheelie : r.wheelie,
+        clip ? clamp((t - 0.56) * 5) : !i && r.result?.rank === 1,
       );
+      if (clip) m.rider.bat.visible = false;
       this.rigs[i].sync();
     };
     pose(p, 0);
@@ -202,7 +234,7 @@ export class Track {
     this.nitro.forEach((o) => (o.visible = false));
     let n = 0;
     for (let b of r.pickups)
-      if (!b.taken && b.s > s - 8 && b.s < s + 320) {
+      if (!clip && !b.taken && b.s > s - 8 && b.s < s + 320) {
         const o = this.nitro[n++];
         o.visible = true;
         o.position.copy(xyz(b.s, b.x, 1));
@@ -216,7 +248,7 @@ export class Track {
           (p.braking > 0.85 && p.v > 9) ||
           Math.abs(x) > width(s),
         boost = p.boost;
-      o.visible = spark || smoke || boost || i < 4;
+      o.visible = !clip && (spark || smoke || boost || i < 4);
       if (!o.visible) return;
       let t = (i * 0.083 + r.elapsed * (spark ? 2.5 : 1.7)) % 1;
       let size = spark ? 0.065 : smoke ? 0.82 : boost ? 0.38 : 0.17;
@@ -311,6 +343,20 @@ export class Track {
       c.position.lerp(xyz(s - 6.2, x + 2.7, 3.9), k);
       c.lookAt(xyz(s + 13 - 10 * k, x * 0.92, -0.1 + 0.64 * k));
     }
+    if (clip) {
+      const angle = 2.45 - 2.05 * ease,
+        radius = 4.65 - 0.65 * Math.sin(t * Math.PI);
+      c.up.set(0, 1, 0);
+      c.position.copy(
+        xyz(
+          s + radius * Math.cos(angle),
+          radius * Math.sin(angle),
+          1.34 - 0.9 * Math.sin(Math.PI * t),
+        ),
+      );
+      c.lookAt(xyz(s, 0, 0.85 + 0.38 * wheelie + 0.1 * ease));
+      c.fov = 37 + Math.max(0, 1.2 - c.aspect) * 34;
+    }
     this.weather.frame(
       c,
       this.scene,
@@ -344,6 +390,7 @@ export class Track {
     this.world.dispose();
     this.weather.dispose();
     this.rigs.forEach((r) => r.dispose());
+    if (this.r.look) this.simple.forEach((mesh) => mesh.geometry.dispose());
     this.mounts.forEach((m) => m.dispose());
     this.camera.up.set(0, 1, 0);
     this.sparks.forEach((o) => o.material.dispose());

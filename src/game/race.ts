@@ -31,6 +31,9 @@ export function inRange(p: Rider, q: Rider, attack: number) {
 export class Race {
   id = crypto.randomUUID();
   standings: { name: string; rank: number; time: number }[] = [];
+  look?: import("./look").Look;
+  remoteLooks: import("./look").Look[] = [];
+  celebration?: { time: number; rank: number; remaining: number };
   remoteBikes: number[] = [];
   remoteLift: number[] = [];
   networkFrame?: (dt: number) => void;

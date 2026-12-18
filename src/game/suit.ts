@@ -1,5 +1,6 @@
 import * as T from "three";
 import { commitment, kneePose } from "./corner";
+import { colors, type Look } from "./look";
 import { hash } from "./route";
 
 // Sections are height, front-to-back radius, half-width and an optional fore/aft offset.
@@ -185,10 +186,32 @@ function leathers() {
   return leather;
 }
 const kits = new Map<string, ReturnType<typeof kit>>();
-function kit(color: number, num: number) {
+const fitted = jacket.clone();
+const vertices = fitted.getAttribute("position");
+for (let i = 0; i < vertices.count; i++) {
+  const y = vertices.getY(i),
+    waist = Math.exp(-((y - 0.12) ** 2) / 0.009);
+  vertices.setZ(i, vertices.getZ(i) * (0.94 - 0.13 * waist));
+  vertices.setX(i, vertices.getX(i) * (0.94 - 0.06 * waist));
+}
+fitted.computeVertexNormals();
+const lenses = colors.accessory.map((color) => {
+  const mat = shield.clone();
+  mat.color.set(color);
+  return mat;
+});
+// Share individual fabrics across all combinations, including rematches.
+const fabrics = new Map<string, T.MeshStandardMaterial>();
+const trims = colors.top.map(
+  (color) => new T.MeshStandardMaterial({ color, roughness: 0.35 }),
+);
+function kit(color: number, num: number, look?: Look) {
   const tone = "#" + new T.Color(color).getHexString(),
     contrast = color === 0x0949e9 ? "#ddff2a" : "#f3f5ff";
   function cloth(type: "chest" | "helmet" | "sleeve" | "leg" | "boot") {
+    const part = type === "leg" ? "pants" : type === "boot" ? "shoes" : "top";
+    const key = type + look?.[part];
+    if (look && fabrics.has(key)) return fabrics.get(key)!;
     const cv = document.createElement("canvas");
     cv.width = cv.height = 512;
     const c = cv.getContext("2d")!;
@@ -376,6 +399,69 @@ function kit(color: number, num: number) {
         c.restore();
       }
     }
+    if (look && type !== "helmet") {
+      const base = colors[part][look[part]];
+      if (part === "top" && look.top >= 2) {
+        box(0, 0, 512, 512, base);
+        if (look.top === 2) {
+          for (let i = 0; i < 512; i += 64) {
+            box(i, 0, 28, 512, "#05121e73");
+            box(0, i, 512, 28, "#05121e73");
+            box(i + 41, 0, 2, 512, "#efddbbac");
+            box(0, i + 41, 512, 2, "#efddbbac");
+          }
+        }
+        if (look.top < 4) {
+          box(0, 0, 10, 512, "#0004");
+          for (let i = 52; i < 500; i += 60) box(2, i, 6, 8, "#efe9de");
+          if (type === "chest") {
+            path([98, 88, 256, 125, 414, 88, 409, 22, 102, 22], "#0003");
+            for (const x of [32, 418]) {
+              box(x, 150, 62, 95, "#0003");
+              box(x, 150, 62, 24, "#0004");
+              box(x + 28, 163, 6, 7, "#ddd");
+            }
+          }
+        } else {
+          if (type === "sleeve") {
+            box(0, 180, 512, 332, "#171c29");
+            box(0, 154, 512, 12, "#fff");
+          } else {
+            path([0, 347, 512, 126, 512, 222, 0, 443], "#121c30");
+            path([0, 451, 512, 230, 512, 248, 0, 469], "#fff");
+            words(look.top === 4 ? "RACING" : "FURY", 256, 185, 56, "#fff");
+          }
+        }
+        box(0, 480, 512, 12, "#0004");
+      } else if (part !== "top") {
+        box(0, 0, 512, 512, base);
+        if (type === "leg") {
+          for (let i = 0; i < 512; i += 6) box(0, i, 512, 2, "#fff1");
+          for (const x of [122, 378]) {
+            box(x, 0, 14, 512, "#0005");
+            if (look.pants === 2) {
+              box(x - 44, 134, 100, 174, "#0004");
+              box(x - 44, 134, 100, 34, "#0005");
+            }
+            if (!look.pants) box(x, 0, 5, 512, "#ddd");
+          }
+        } else {
+          box(0, 431, 512, 81, "#141620");
+          box(0, 421, 512, 10, "#fff");
+          for (let y = 84; y < 375; y += 50)
+            for (const x of [0, 464])
+              box(x, y, 48, 12, look.shoes ? "#0009" : "#eee");
+          box(201, 0, 110, 410, "#0003");
+        }
+      } else if (look.top === 1) {
+        box(0, 0, 512, 512, "#e4ecf4");
+        for (let x = 0; x < 512; x += 256) {
+          path([x, 0, x + 70, 0, x + 148, 512, x, 512], "#19283a");
+          path([x + 79, 0, x + 94, 0, x + 172, 512, x + 157, 512], "#158ada");
+        }
+        if (type === "chest") words("ALPINE", 245, 215, 46, "#fd6131");
+      }
+    }
     if (type !== "helmet") {
       for (let i = 0; i < 2000; i++) {
         let y = hash(i) * 512;
@@ -387,13 +473,23 @@ function kit(color: number, num: number) {
     const tex = new T.CanvasTexture(cv);
     tex.colorSpace = T.SRGBColorSpace;
     tex.anisotropy = 4;
-    return new T.MeshStandardMaterial({
+    const material = new T.MeshStandardMaterial({
       map: tex,
       bumpMap: type !== "helmet" && num === 70 ? leathers() : null,
       bumpScale: 0.0018,
       metalness: type === "helmet" ? 0.25 : 0.06,
-      roughness: type === "helmet" ? 0.19 : 0.53,
+      roughness:
+        type === "helmet"
+          ? 0.19
+          : look && part === "top" && look.top >= 2
+            ? 0.88
+            : 0.53,
     });
+    if (look) {
+      material.userData.tint = colors[part][look[part]];
+      fabrics.set(key, material);
+    }
+    return material;
   }
   return {
     chest: cloth("chest"),
@@ -401,11 +497,13 @@ function kit(color: number, num: number) {
     arm: cloth("sleeve"),
     leg: cloth("leg"),
     boot: cloth("boot"),
-    trim: new T.MeshStandardMaterial({
-      color,
-      metalness: 0.36,
-      roughness: 0.26,
-    }),
+    trim: look
+      ? trims[look.top]
+      : new T.MeshStandardMaterial({
+          color,
+          metalness: 0.36,
+          roughness: 0.26,
+        }),
   };
 }
 function piece(
@@ -470,21 +568,24 @@ export class Suit {
     public color: number,
     public num: number,
     private low = false,
+    public look?: Look,
   ) {
     const id = color + "-" + num;
-    if (!kits.has(id)) kits.set(id, kit(color, num));
-    const gear = kits.get(id)!;
+    if (!look && !kits.has(id)) kits.set(id, kit(color, num));
+    const gear = look
+      ? kit(new T.Color(colors.top[look.top]).getHex(), 70, look)
+      : kits.get(id)!;
     this.root.add(this.torso, this.bat);
     piece(this.bat, barrel, ash);
     piece(this.bat, grip, tape, 0, 0.025);
     piece(this.bat, ring, stripe, 0, 0.658);
     piece(this.bat, ring, tape, 0, 0.708);
     this.torso.add(this.head);
-    piece(this.torso, jacket, gear.chest);
+    piece(this.torso, look?.character ? fitted : jacket, gear.chest);
     pad(this.torso, seam, 0, 0.462, 0, 0.093, 0.104, 0.092);
     pad(this.root, carbon, -0.291, 0, 0, 0.153, 0.117, 0.176);
     piece(this.head, helmet, gear.helmet);
-    piece(this.head, visor, shield);
+    piece(this.head, visor, look ? lenses[look.accessory] : shield);
     if (!low) {
       piece(this.head, gasket, seam);
       piece(this.head, crown, badge);
@@ -554,7 +655,7 @@ export class Suit {
           badge,
           -0.005,
           0.397,
-          side * 0.235,
+          side * (look?.character ? 0.22 : 0.235),
           0.093,
           0.073,
           0.042,
@@ -564,7 +665,7 @@ export class Suit {
           carbon,
           -0.012,
           0.401,
-          side * 0.252,
+          side * (look?.character ? 0.237 : 0.252),
           0.082,
           0.062,
           0.032,
@@ -572,9 +673,9 @@ export class Suit {
       }
       const set = [
         piece(this.root, arm, gear.arm),
-        piece(this.root, arm, gear.arm),
+        piece(this.root, arm, look && look.top >= 4 ? carbon : gear.arm),
         piece(this.root, leg, gear.leg),
-        piece(this.root, arm, gear.boot),
+        piece(this.root, arm, look?.shoes ? gear.leg : gear.boot),
         pad(this.root, seam, 0, 0, 0, 0.076, 0.062, 0.062),
         piece(this.root, boot, gear.boot),
         pad(this.root, gear.leg, 0, 0, 0, 0.091, 0.088, 0.084),
@@ -621,7 +722,7 @@ export class Suit {
     batSide: number,
     phase: number,
     fall: number,
-    win: boolean,
+    win: boolean | number,
     first: boolean,
   ) {
     const load = commitment(lean),
@@ -640,13 +741,14 @@ export class Suit {
     this.head.position.set(0.036, 0.625, inside * 0.039);
     this.head.rotation.set(-lean * 0.89, -inside * 0.21, tilt - 0.087, "ZYX");
     this.torso.updateMatrix();
+    const fit = this.look?.character ? 0.91 : 1;
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1,
         m = this.sides[i],
         p = attack === s ? amount : 0,
         k = attack === s * 2 ? amount : 0;
       const shoulder = tmp
-        .set(0, 0.377, 0.202 * s)
+        .set(0, 0.377, 0.202 * s * fit)
         .applyMatrix4(this.torso.matrix)
         .toArray();
       const hand = [
@@ -667,7 +769,12 @@ export class Suit {
           .normalize();
         this.bat.quaternion.setFromUnitVectors(yAxis, dir);
       }
-      if (win && i) hand.splice(0, 3, 0.03, 1.93 - h, 0.38);
+      if (win && i) {
+        const amount = Number(win);
+        hand[0] += (0.03 - hand[0]) * amount;
+        hand[1] += (1.93 - h - hand[1]) * amount;
+        hand[2] += (0.38 - hand[2]) * amount;
+      }
       const { open, height, width, offset } = kneePose(lean, s, lift);
       const outside = load - open;
       const elbow = [
@@ -689,7 +796,7 @@ export class Suit {
         dir.fromArray(a).sub(tmp.fromArray(b));
         const length = dir.length();
         m[j].position.copy(tmp).addScaledVector(dir, 0.5);
-        m[j].scale.set(rad, length * 1.13, rad);
+        m[j].scale.set(rad * fit, length * 1.13, rad * fit);
         m[j].quaternion.setFromUnitVectors(yAxis, dir.normalize());
       }
       segment(0, shoulder, elbow, 0.085);
