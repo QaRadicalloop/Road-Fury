@@ -40,6 +40,7 @@ export const fighter = (s: number, x: number) => ({
   hit: 0,
   cool: 0,
   attack: 0,
+  batSide: 1,
   anim: 0,
   boost: false,
   nitro: 5,

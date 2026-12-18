@@ -63,6 +63,32 @@ export class Race {
   gear = 1;
   rpm = 0.1;
   camera = 0;
+  mirror = 0;
+  // Buffer rapid taps until the previous bat has crossed its target.
+  private swings: number[] = [];
+  private swingDelay = 0;
+  advanceSwing(dt: number) {
+    this.swingDelay = Math.max(0, this.swingDelay - dt);
+    const p = this.player;
+    if (this.networkFrame && Math.abs(p.attack) === 1) {
+      p.anim = Math.max(0, p.anim - dt);
+      if (!p.anim) p.attack = 0;
+    }
+    if (this.result || p.crash) {
+      this.swings.length = 0;
+      return;
+    }
+    if (!this.swings.length || this.swingDelay > 0) return;
+    const side = this.swings.shift()!;
+    this.swingDelay = 0.1;
+    if (!this.transmit && !p.cool) this.attack(p, side);
+    else {
+      // Predict the gesture on the local rider. The host alone awards hits.
+      p.attack = p.batSide = side;
+      p.anim = 0.2;
+      this.fx("punch");
+    }
+  }
   keys = new Set<string>();
   manual = false;
   tilt = 0;
@@ -219,9 +245,10 @@ export class Race {
     if (p.cool > 0 || p.crash || this.countdown > 0 || this.result)
       return false;
     const kick = Math.abs(a) === 2;
-    p.anim = 0.46;
+    p.anim = kick ? 0.46 : 0.2;
+    if (!kick) p.batSide = a;
     p.attack = a;
-    p.cool = kick ? 1.14 : 0.68;
+    p.cool = kick ? 1.14 : p === this.player ? 0.095 : 0.68;
     const target = [...this.ai, this.player]
       .filter((q) => q !== p && inRange(p, q, a))
       .sort((x, y) => Math.abs(x.x - p.x) - Math.abs(y.x - p.x))[0];
@@ -246,11 +273,23 @@ export class Race {
       this.message(this.to - this.from === distance ? "Hit  +25" : "Hit");
     } else if (target === this.player) {
       target.protect = 2.2;
-      this.message(kick ? "Kicked!" : "Punched!");
+      this.message(kick ? "Kicked!" : "Bat hit!");
     }
     return true;
   }
   press(k: string) {
+    if (k === "m") {
+      this.mirror = (this.mirror + 1) % 3;
+      return;
+    }
+    if (k === "q" || k === "e") {
+      if (this.countdown > 0 || this.player.crash || this.result) return;
+      this.keys.add(k);
+      this.swings.push(k === "q" ? -1 : 1);
+      this.advanceSwing(0);
+      this.transmit?.(k);
+      return;
+    }
     if (this.transmit && k !== "c" && k !== "v") {
       this.keys.add(k);
       this.transmit(k);
@@ -258,7 +297,7 @@ export class Race {
     }
     if (k === "u" && !this.player.crash) this.player.liftTap = 0.78;
     this.keys.add(k);
-    const a = ({ q: -1, e: 1, z: -2, x: 2 } as Record<string, number>)[k];
+    const a = ({ z: -2, x: 2 } as Record<string, number>)[k];
     if (a) this.attack(this.player, a);
     if (k === "c") this.camera = (this.camera + 1) % 5;
     if (k === "r" && !this.countdown && !this.player.protect) this.recover();
@@ -453,6 +492,7 @@ export class Race {
     for (let q of [p, ...this.ai]) {
       if (q !== p && this.event.mode === "online") continue;
       tickRider(q);
+      if (q === p) this.advanceSwing(step);
       if (q.crash > 0) {
         q.crash = Math.max(0, q.crash - step);
         if (!q.crash) {

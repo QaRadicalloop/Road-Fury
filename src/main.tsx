@@ -25,7 +25,6 @@ import {
   Zap,
   Check,
   Settings,
-  HandFist,
   Footprints,
 } from "lucide-react";
 import "@fontsource/anton/latin-400.css";
@@ -35,8 +34,8 @@ import "@fontsource/barlow-condensed/latin-900-italic.css";
 import "@fontsource/barlow/latin-600.css";
 import "./style.css";
 import "./online.css";
-import { Online, Saves } from "./Online";
-import { openInvite } from "./game/room";
+import { Online, Saves, Rematch } from "./Online";
+import { openInvite, leaveRoom } from "./game/room";
 import "./tour.css";
 import { Events } from "./Events";
 import { stages, nextStage, stars, targetTime } from "./game/tour";
@@ -349,7 +348,8 @@ const controls = [
   ["SHIFT", "Nitro"],
   ["F + A / D", "Drift above 22 km/h"],
   ["U", "Wheelie + speed boost"],
-  ["Q   /   E", "Punch left / right"],
+  ["Q   /   E", "Swing bat left / right"],
+  ["M", "Switch mirror · Rear / Left / Right"],
   ["Z   /   X", "Kick left / right"],
   ["C / V", "Camera / hold for front view"],
   ["R", "Recover"],
@@ -568,6 +568,19 @@ function Preferences() {
     </>
   );
 }
+function BatIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="1em"
+      height="1em"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+    >
+      <path d="M3 18l1.1 1.1L10 12l6.6-9a3.2 3.2 0 0 1 4.5 4.5L12 14l-7 6 1 1-1.6 1.6-3-3z" />
+    </svg>
+  );
+}
 function Touch() {
   const {
     race: r,
@@ -598,6 +611,14 @@ function Touch() {
   }
   return (
     <>
+      <button
+        className="mirrorSwitch"
+        aria-label="Switch mirror"
+        title="Change mirror (M)"
+        onClick={() => r.press("m")}
+      >
+        <span>Rear · M</span>
+      </button>
       <div className={"stunts" + (touch ? " mobileMoves" : "")}>
         {btn("f", "Drift", "Drift · F")}
         {btn("u", "Wheelie", "Wheelie · U")}
@@ -610,14 +631,14 @@ function Touch() {
           }
         >
           <div>
-            {btn("q", "Left punch", <HandFist />)}
+            {btn("q", "Swing bat left", <BatIcon />)}
             {btn("z", "Left kick", <Footprints />)}
             {btn("a", "Left", <ChevronLeft />)}
             {btn("d", "Right", <ChevronRight />)}
           </div>
           <div>
             {btn("x", "Right kick", <Footprints />)}
-            {btn("e", "Right punch", <HandFist />)}
+            {btn("e", "Swing bat right", <BatIcon />)}
             {btn("s", "Brake", "BRK")}
             {btn("w", "Throttle", "GAS")}
             {btn("shift", "Nitro", <Zap />)}
@@ -690,6 +711,7 @@ function Summary() {
       </div>
       {r.event?.mode === "online" && (
         <section>
+          <Rematch />
           <h3>Room results</h3>
           {state().race!.standings.map((p, i) => (
             <div className="mp-rider" key={i}>
@@ -703,9 +725,16 @@ function Summary() {
       <div className="actions">
         <button
           className="primary"
-          onClick={r.event?.mode === "online" ? () => go("online") : start}
+          onClick={
+            r.event?.mode === "online"
+              ? () => {
+                  leaveRoom();
+                  go("online");
+                }
+              : start
+          }
         >
-          {r.event?.mode === "online" ? "Multiplayer" : "Race Again"}
+          {r.event?.mode === "online" ? "New room" : "Race Again"}
         </button>
         {career ? (
           <button onClick={() => go("career")}>Career tour</button>

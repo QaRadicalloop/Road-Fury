@@ -440,7 +440,28 @@ function pad(
 const yAxis = new T.Vector3(0, 1, 0);
 const dir = new T.Vector3(),
   tmp = new T.Vector3();
+// A tapered ash barrel, taped handle and capped knob. All riders share these buffers.
+const ash = new T.MeshStandardMaterial({ color: 0xeaad60, roughness: 0.38 });
+const tape = new T.MeshStandardMaterial({ color: 0x251c1a, roughness: 0.7 });
+const stripe = new T.MeshStandardMaterial({ color: 0xd52b16 });
+const barrel = shell(
+  [
+    [-0.126, 0.001, 0.001],
+    [-0.125, 0.027, 0.027],
+    [-0.104, 0.027, 0.027],
+    [-0.094, 0.016, 0.016],
+    [0.18, 0.017, 0.017],
+    [0.52, 0.041, 0.041],
+    [0.758, 0.043, 0.043],
+    [0.78, 0.036, 0.036],
+    [0.781, 0.001, 0.001],
+  ],
+  16,
+);
+const grip = new T.CylinderGeometry(0.018, 0.018, 0.245, 12);
+const ring = new T.CylinderGeometry(0.044, 0.044, 0.032, 16);
 export class Suit {
+  bat = new T.Group();
   root = new T.Group();
   torso = new T.Group();
   head = new T.Group();
@@ -453,7 +474,11 @@ export class Suit {
     const id = color + "-" + num;
     if (!kits.has(id)) kits.set(id, kit(color, num));
     const gear = kits.get(id)!;
-    this.root.add(this.torso);
+    this.root.add(this.torso, this.bat);
+    piece(this.bat, barrel, ash);
+    piece(this.bat, grip, tape, 0, 0.025);
+    piece(this.bat, ring, stripe, 0, 0.658);
+    piece(this.bat, ring, tape, 0, 0.708);
     this.torso.add(this.head);
     piece(this.torso, jacket, gear.chest);
     pad(this.torso, seam, 0, 0.462, 0, 0.093, 0.104, 0.092);
@@ -593,6 +618,8 @@ export class Suit {
     tilt: number,
     attack: number,
     amount: number,
+    batSide: number,
+    phase: number,
     fall: number,
     win: boolean,
     first: boolean,
@@ -627,6 +654,19 @@ export class Suit {
         bar - h + p * 0.36,
         s * (0.307 + p * 0.54) - shift,
       ];
+      if (s === batSide) {
+        this.bat.visible = !win && !fall;
+        this.bat.position.fromArray(hand);
+        const sweep = phase * Math.PI;
+        dir
+          .set(
+            -0.85 + p * (1.2 - 1.32 * Math.cos(sweep)),
+            0.39 - p * 0.38,
+            s * (0.48 + p * 0.68),
+          )
+          .normalize();
+        this.bat.quaternion.setFromUnitVectors(yAxis, dir);
+      }
       if (win && i) hand.splice(0, 3, 0.03, 1.93 - h, 0.38);
       const { open, height, width, offset } = kneePose(lean, s, lift);
       const outside = load - open;

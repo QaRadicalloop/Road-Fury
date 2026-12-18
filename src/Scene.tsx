@@ -12,9 +12,11 @@ import { Track } from "./game/track";
 import { go, state, set, complete, useStore } from "./game/store";
 import { step } from "./game/physics";
 import { effect, mix } from "./game/audio";
+import { Mirror } from "./game/mirror";
 import { hud } from "./game/hud";
 class Director {
   display?: Display;
+  mirror?: Mirror;
   track?: Track;
   acc = 0;
   frames = 0;
@@ -176,24 +178,12 @@ class Director {
       !this.track?.budget || this.frames % 2 === 0 || !sun.shadow.map;
     if (this.post) this.post.render(dt);
     else gl.render(scene, camera);
-    if (playing && !r?.demo && r?.wanted && this.track && w > 950) {
-      const mw = Math.round(h * 0.33),
-        mh = Math.round(mw / 3.4),
-        left = Math.round(w * 0.5 - mw * 0.5),
-        bottom = Math.round(h * 0.068);
-      gl.setScissorTest(true);
-      gl.setViewport(left, bottom, mw, mh);
-      gl.setScissor(left, bottom, mw, mh);
-      sun.shadow.needsUpdate = false;
-      // The mirror shares this frame's transforms and lighting.
-      scene.matrixWorldAutoUpdate = false;
-      try {
-        gl.render(scene, this.track.rear);
-      } finally {
-        scene.matrixWorldAutoUpdate = true;
-      }
-      gl.setScissorTest(false);
-      gl.setViewport(0, 0, w, h);
+    if (playing && r && !r.demo && this.track) {
+      this.mirror ??= new Mirror(gl);
+      this.mirror.render(this.track, gl, w, h, dt);
+    } else if (!r && this.mirror) {
+      this.mirror.dispose();
+      this.mirror = undefined;
     }
   }
 }

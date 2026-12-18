@@ -4,7 +4,11 @@ A WebGL2 arcade motorcycle racer with single-player and private WebRTC races bui
 
 ## Multiplayer
 
-Choose **Multiplayer**, enter a nickname and select a bike you own. Use **Open lobby** and share the eight-character code or copy the invite link. Friends choose **Join room**, enter the code, connect and press **Ready**. A link pre-fills the code. The host chooses one highway section or the full pass. Changing routes resets guest readiness.
+Choose **Multiplayer**, enter a nickname and select a bike you own. Use **Open lobby** and share the eight-character code or copy the invite link. Friends choose **Join room**, enter the code, connect and press **Ready**. A link pre-fills the code. The host can choose City Outskirts, Countryside, Mountain Road, Final Highway or Full Pass in **Select map**, before opening the room or in the lobby. A new selection resets guest readiness. Nicknames support Unicode and have no fixed length limit. Long names scroll in the lobby and results, and move through a compact label above the rider.
+
+Choose **Rematch** on the results screen to race again with the same code, bikes and route. The next countdown starts when at least two riders remain and everyone still in the room accepts. **Decline** leaves the room and keeps your result. If the host declines, the room closes. Use **New room** to pick another route. Everyone should load the same game version before joining.
+
+Run `node scripts/check-rooms.mjs --rematch` for a two-browser test covering map changes, a long Unicode nickname, two consecutive races, rewards and a decline.
 
 Start with 2–12 riders. Keep the host tab active and the device awake. Everyone loads the grid before the countdown starts. Each browser sends controls to the host, which runs the 60 Hz race and publishes snapshots about 20 times a second. Private races have nitro, wheelies, combat and damage on a clear road without AI, police or traffic. The pause menu only releases your controls. Everyone else keeps racing. Results are finalized once all riders finish or 45 seconds after the first finish. The host leaving ends the session. Guests who leave mid-race cannot rejoin that race.
 
@@ -56,7 +60,8 @@ Race 11 opponents on **Indian Highway — Mountain Pass**. The road follows a fi
 | Accelerate / brake | W / S or up / down |
 | Steer | A / D or left / right |
 | Strong brake | Space |
-| Punch left / right | Q / E |
+| Swing bat left / right | Q / E |
+| Cycle rear, left and right mirrors | M or tap the mirror |
 | Kick left / right | Z / X |
 | Nitro | Hold Shift |
 | Drift | Hold F with A or D above 22 km/h |
@@ -68,7 +73,7 @@ Race 11 opponents on **Indian Highway — Mountain Pass**. The road follows a fi
 | Manual downshift / upshift | Comma / period |
 | Pause / resume or go back | Escape |
 
-Attacks require a rival alongside you on the chosen side. Punches recover faster than kicks. When health reaches zero you lose time and respawn twice. A third wreck ends the run without a payout. Short sprints scale all ordinary rewards by distance before adding career bonuses. Full-course finish rewards are 2,500 / 1,800 / 1,200 for the podium, 700 for fourth through sixth and 300 thereafter. Add 20 per clean pass, 25 per hit and 500 for a clean run. A clean run requires no damage and no landed attacks. The HUD displays provisional bonuses until the finish. Race Again starts a fresh race.
+Attacks require a rival alongside you on the chosen side. Press Q or E once per bat swing. Rapid taps queue separate swings. Damage requires a vulnerable opponent in range. Holding the key does not repeat the swing. When health reaches zero you lose time and respawn twice. A third wreck ends the run without a payout. Short sprints scale all ordinary rewards by distance before adding career bonuses. Full-course finish rewards are 2,500 / 1,800 / 1,200 for the podium, 700 for fourth through sixth and 300 thereafter. Add 20 per clean pass, 25 per hit and 500 for a clean run. A clean run requires no damage and no landed attacks. The HUD displays provisional bonuses until the finish. Race Again starts a fresh race.
 
 Wheelies apply throttle and add acceleration with a 5.5% higher speed cap. Nitro takes precedence. Drifting carries some sideways motion after release. The Drift and Wheelie buttons work with a pointer or a second touch.
 

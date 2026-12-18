@@ -82,3 +82,135 @@
   border-top: 1px solid #ffffff30;
   margin-top: 1em;
 }
+.room:has(.mp-code) {
+  padding-top: 2.5vh;
+  padding-bottom: 2vh;
+}
+.room:has(.mp-code) h1 {
+  font-size: 3.8vh;
+}
+.room:has(.mp-code) > p:not([role="status"]) {
+  margin: 0.45em 0;
+  font-size: 0.83em;
+}
+.room:has(.mp-code) > .mp-actions {
+  position: sticky;
+  bottom: -2vh;
+  background: #101723f5;
+  padding: 0.55em 0;
+  margin: 0;
+}
+.mapPicker {
+  margin: 0.9em 0;
+}
+.room .mapPicker h3,
+.returnRace h3 {
+  font-size: 1em;
+  letter-spacing: 0.08em;
+  margin: 0.5em 0;
+  text-transform: uppercase;
+}
+.mapPicker > div {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.36em;
+}
+.room .mapPicker button {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  background: #0b1523;
+  border: 1px solid #526176;
+  padding: 0.48em;
+  font: 700 1em/1.05 var(--font);
+  color: #e0e7ee;
+  text-align: left;
+  white-space: normal;
+  gap: 0.3em;
+  transform: none;
+}
+.room .mapPicker button[aria-pressed="true"] {
+  background: #3d2b17;
+  color: #ffcd62;
+  border-color: #ffbf3b;
+}
+.room .mapPicker button:hover {
+  border-color: white;
+}
+.room .mapPicker svg {
+  width: 100%;
+  height: 4.6vh;
+}
+.room .mapPicker small {
+  font-size: 0.84em;
+  letter-spacing: 0.05em;
+}
+.room .mapPicker button:disabled {
+  opacity: 1;
+  grid-column: 1/-1;
+  flex-direction: row;
+  align-items: center;
+  cursor: default;
+}
+.room .mapPicker button:disabled svg {
+  width: 25%;
+}
+.room input {
+  min-width: 0;
+}
+.mp-rider span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow: auto;
+  unicode-bidi: plaintext;
+  touch-action: pan-y;
+  user-select: text;
+}
+.returnRace {
+  padding: 0.5em 0.85em;
+  background: #0a1323;
+  border-left: 3px solid #ffc23e;
+}
+.returnRace button:disabled {
+  opacity: 0.6;
+}
+.mirrorSwitch,
+.mirrorSwitch:hover,
+.mirrorSwitch:active {
+  position: absolute;
+  left: 69.2%;
+  top: 2.5%;
+  transform: translateX(-50%);
+  padding: 0;
+  width: min(21.5vw, 41vh);
+  aspect-ratio: 3.4;
+  border: 0;
+  outline: 2px solid #aabac9;
+  box-shadow:
+    0 0 0 4px #081222,
+    0 4px 12px #0007;
+  background: transparent;
+  color: white;
+  overflow: visible;
+  z-index: 1;
+  touch-action: none;
+}
+.mirrorSwitch span {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #081222;
+  padding: 0.2em 0.9em;
+  white-space: nowrap;
+  font: italic 800 clamp(10px, 1.95vh, 20px) var(--font);
+  letter-spacing: 0.08em;
+}
+.mirrorSwitch:hover,
+.mirrorSwitch:focus-visible {
+  outline-color: #ffc23e;
+}

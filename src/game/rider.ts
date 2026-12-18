@@ -178,7 +178,11 @@ export class Mount {
       lift,
       tilt,
       q.attack,
-      Math.sin((q.anim / 0.46) * Math.PI),
+      Math.sin(
+        Math.PI * Math.min(1, q.anim / (Math.abs(q.attack) === 1 ? 0.2 : 0.46)),
+      ),
+      q.batSide,
+      Math.abs(q.attack) === 1 ? 1 - q.anim / 0.2 : 0,
       fall,
       win,
       first,

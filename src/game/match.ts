@@ -14,7 +14,7 @@ export const validId = (s: unknown): s is string =>
 export const validMember = (m: any): m is Member =>
   validId(m?.id) &&
   typeof m.name === "string" &&
-  /^[a-zA-Z0-9 _-]{1,14}$/.test(m.name) &&
+  m.name.trim().length > 0 &&
   Number.isInteger(m.bike) &&
   m.bike >= 0 &&
   m.bike < 4 &&
@@ -93,7 +93,7 @@ export class Match {
         if (!victim || victim.result) return;
         victim.damage(victim.player, n, side);
         victim.player.v *= n > 20 ? 0.78 : 0.9;
-        victim.message(n > 20 ? "Kicked!" : "Punched!");
+        victim.message(n > 20 ? "Kicked!" : "Bat hit!");
       };
     });
     this.sync();
@@ -251,6 +251,7 @@ export function raceView(
   const goals = riders.map((q) => ({ ...q }));
   let initial = true;
   r.networkFrame = (dt) => {
+    r.advanceSwing(dt);
     for (let i = 0; i < riders.length; i++) {
       const q = riders[i],
         g = goals[i],
@@ -270,8 +271,7 @@ export function raceView(
       r.fx(r.countdown ? "tick" : "go");
     if (gear !== r.gear) r.fx("shift");
     const attack = own.p[fields.indexOf("attack")];
-    if (attack && !r.player.attack)
-      r.fx(Math.abs(Number(attack)) === 2 ? "kick" : "punch");
+    if (Math.abs(Number(attack)) === 2 && !r.player.attack) r.fx("kick");
     r.clean = own.clean;
     if (own.msg && r.msg !== own.msg) r.message(own.msg);
     if (!own.msg) {
@@ -294,7 +294,14 @@ export function raceView(
       const snap = initial || Math.abs(q.s - g.s) > 15;
       const s = snap ? g.s : q.s,
         x = snap ? g.x : q.x;
-      Object.assign(q, g, { s, x, prev: s, px: x });
+      const localBat =
+        i === me &&
+        !!r.transmit &&
+        (Math.abs(q.attack) === 1 || Math.abs(g.attack) === 1);
+      const pose = localBat
+        ? { attack: q.attack, anim: q.anim, batSide: q.batSide }
+        : undefined;
+      Object.assign(q, g, { s, x, prev: s, px: x }, pose);
     });
     initial = false;
     if (own.end >= 0 && !frame.done)

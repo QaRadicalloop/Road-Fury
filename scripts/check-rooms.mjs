@@ -5,7 +5,9 @@ import { readFile, mkdir } from "node:fs/promises";
 const live = process.argv.includes("--live");
 const reverse = process.argv.includes("--reverse");
 const relay = process.argv.includes("--relay");
-const finish = process.argv.includes("--finish");
+const rematch = process.argv.includes("--rematch");
+const longName = "Guest · सवार 🏁".repeat(450);
+const finish = rematch || process.argv.includes("--finish");
 const server = live
   ? null
   : await createServer({
@@ -111,13 +113,19 @@ try {
       );
       await p.goto(url, { waitUntil: "commit" });
       await p.getByText("Multiplayer", { exact: true }).click();
-      await p.getByPlaceholder("Your nickname").fill(name);
+      await p
+        .getByPlaceholder("Your nickname")
+        .fill(rematch && name === "Guest" ? longName : name);
       return p;
     }),
   );
   const click = (p, name) =>
     p.getByRole("button", { name, exact: true }).click({ timeout: 120000 });
   await a.locator(".room select").selectOption("1");
+  if (rematch) {
+    assert.equal(await a.locator(".mapPicker button").count(), 5);
+    await a.locator(".mapPicker button").nth(2).click();
+  }
   await click(a, "Open lobby");
   const code = await a.locator(".mp-code strong").innerText({ timeout: 40000 });
   assert.equal(code.length, 8);
@@ -155,6 +163,20 @@ try {
     );
     console.log("Host-initiated return path connected");
   }
+  if (rematch) {
+    await g
+      .locator(".mapPicker")
+      .getByText(/Mountain Road/)
+      .waitFor();
+    assert(
+      (await a.locator(".mp-rider").last().innerText()).includes(longName),
+    );
+    await a.locator(".mapPicker button").first().click();
+    await g
+      .locator(".mapPicker")
+      .getByText(/City Outskirts/)
+      .waitFor();
+  }
   await click(g, "Ready");
   await a.getByText("Ready", { exact: true }).waitFor({ timeout: 18000 });
   await a.screenshot({ path: ".temp/lobby.png" });
@@ -175,9 +197,19 @@ try {
         const r = window.qa.state().race;
         return [r.player.s, r.ai[0].s, r.ai[0].name, r.remoteBikes[0], r.rank];
       });
-      console.log(stats);
+      console.log(stats.slice(0, 2));
       assert(stats[0] > 0 && stats[1] > 0);
     }
+  }
+  if (rematch) {
+    await a.keyboard.press("m");
+    await a.locator(".mirrorSwitch").getByText(/Left/i).waitFor();
+    await click(a, "Switch mirror");
+    await a.locator(".mirrorSwitch").getByText(/Right/i).waitFor();
+    await a.keyboard.press("q");
+    await a.keyboard.press("e");
+    await a.keyboard.press("q");
+    assert.equal(await a.locator(".mirrorSwitch").count(), 1);
   }
   await a.screenshot({ path: ".temp/host-racing.png" });
   await g.screenshot({ path: ".temp/guest-racing.png" });
@@ -207,6 +239,31 @@ try {
   }
   await a.keyboard.up("w");
   await g.keyboard.up("w");
+  if (rematch) {
+    await click(g, "Rematch");
+    await a.getByText(/1 \/ 2 accepted/).waitFor();
+    await click(a, "Rematch");
+    for (const p of [a, g]) {
+      await p.locator("#hud").waitFor();
+      await p.keyboard.down("w");
+    }
+    console.log("Rematch started");
+    for (const p of [a, g]) {
+      await p
+        .getByText("Room results", { exact: true })
+        .waitFor({ timeout: 200000 });
+      await p.keyboard.up("w");
+      const d = await p.evaluate(() =>
+        JSON.parse(localStorage.getItem("roadFury.v1")),
+      );
+      assert.equal(d.races, 2);
+      assert.equal(d.history[0].event.route, 0);
+      assert.notEqual(d.history[0].id, d.history[1].id);
+    }
+    await click(g, "Decline");
+    await a.getByText(/No other riders remain/).waitFor({ timeout: 25000 });
+    console.log("Same route, unique rewards and decline passed");
+  }
   if (!finish) await a.keyboard.press("Escape");
   await click(a, "Main Menu");
   if (!finish)

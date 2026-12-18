@@ -1,3 +1,5 @@
+import { sendRoster, rosterReader } from "./roster";
+import { routes } from "./tour";
 import type { Peer, DataConnection } from "peerjs";
 import { create } from "zustand";
 import { complete, go, set, state, useStore } from "./store";
@@ -13,7 +15,7 @@ import {
 } from "./match";
 
 const joinWindow = 22000;
-const prefix = "rf3d-v1-";
+const prefix = "rf3d-v2-";
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const codeOK = (code: string) =>
   code.length === 8 && [...code].every((c) => alphabet.includes(c));
@@ -41,7 +43,7 @@ export function leaveRoom(notice = "") {
   old?.close();
   update({ ...blank, notice });
 }
-export function connectRoom(name: string, bike: number, code = "") {
+export function connectRoom(name: string, bike: number, code = "", route = 0) {
   leaveRoom();
   if (!state().data.owned.includes(bike) || state().preparingRace) return;
   if (code && !codeOK(code)) {
@@ -49,7 +51,16 @@ export function connectRoom(name: string, bike: number, code = "") {
     return;
   }
   active = new Session(name, bike, code);
+  if (!code && Number.isInteger(route) && routes[route]) update({ route });
   void active.connect();
+}
+export function voteRematch(accept: boolean) {
+  if (room().status !== "rematch") return;
+  if (!accept) {
+    leaveRoom("You declined the rematch.");
+    return;
+  }
+  active?.accept(room().id);
 }
 export function readyUp() {
   active?.ready();
@@ -102,11 +113,7 @@ class Session {
     const id = prefix + (host ? randomCode() : crypto.randomUUID());
     this.me = {
       id,
-      name:
-        name
-          .trim()
-          .replace(/[^a-zA-Z0-9 _-]/g, "")
-          .slice(0, 14) || "Rider",
+      name: name.trim() || "Rider",
       bike,
       manual: state().data.settings.manual,
       ready: host,
@@ -123,16 +130,19 @@ class Session {
   close() {
     clearInterval(this.timer);
     clearTimeout(this.timeout);
-    if (this.links.size && !this.view?.r.result) {
+    if (this.server?.open && room().status === "rematch") {
+      this.server.send({ type: "decline" });
+      window.setTimeout(() => this.peer?.destroy(), 450);
+    } else if (this.links.size) {
       // Give the ordered channel time to deliver the notice before teardown.
       this.send({ type: "host-left" }, true);
       window.setTimeout(() => this.peer?.destroy(), 300);
     } else this.peer?.destroy();
   }
   fail(s: string) {
-    if (active !== this || this.view?.r.result) return;
+    if (active !== this) return;
     leaveRoom(s);
-    go("online");
+    if (state().page !== "result") go("online");
   }
   retryJoin(reason: string) {
     if (active !== this) return;
@@ -215,7 +225,7 @@ class Session {
       peer.on("error", (e) => {
         if (active !== this) return;
         if (e.type === "unavailable-id" && room().host) {
-          connectRoom(this.me.name, this.me.bike);
+          connectRoom(this.me.name, this.me.bike, "", room().route);
           return;
         }
         if (e.type === "peer-unavailable" && !room().host) {
@@ -293,11 +303,14 @@ class Session {
       // Only the first usable channel may join or deliver game state.
       this.server = conn;
       this.progress("Connected. Waiting for the host to confirm…");
-      conn.send({ type: "join", player: this.me });
+      sendRoster(conn, { type: "join", player: this.me });
     });
-    conn.on("data", (data) => {
-      if (active === this && this.server === conn) this.fromHost(data);
-    });
+    conn.on(
+      "data",
+      rosterReader((data) => {
+        if (active === this && this.server === conn) this.fromHost(data);
+      }),
+    );
     const lost = () => {
       if (active !== this || this.server !== conn) return;
       this.retryJoin("The host closed the room or disconnected.");
@@ -314,7 +327,7 @@ class Session {
       incoming &&
       typeof token === "string" &&
       /^[a-f0-9-]{36}$/.test(token) &&
-      /^rf3d-v1-[a-f0-9-]{36}$/.test(id)
+      /^rf3d-v2-[a-f0-9-]{36}$/.test(id)
         ? window.setTimeout(() => {
             if (
               active !== this ||
@@ -336,57 +349,66 @@ class Session {
     const deadline = window.setTimeout(() => {
       if (this.links.get(id) !== conn) conn.close();
     }, joinWindow + 5000);
-    conn.on("data", (data: any) => {
-      if (active !== this || !data) return;
-      const { players, status } = room();
-      if (this.links.get(id) !== conn) {
+    conn.on(
+      "data",
+      rosterReader((data: any) => {
+        if (active !== this || !data) return;
+        const { players, status } = room();
+        if (this.links.get(id) !== conn) {
+          if (
+            data.type !== "join" ||
+            !validMember(data.player) ||
+            data.player.id !== id ||
+            this.links.has(id)
+          ) {
+            conn.close();
+            return;
+          }
+          if (status !== "lobby" || players.length >= 12) {
+            conn.send({ type: "closed" });
+            return;
+          }
+          clearTimeout(deadline);
+          this.links.set(id, conn);
+          update({
+            players: [
+              ...players,
+              {
+                id,
+                bike: data.player.bike,
+                name: data.player.name,
+                ready: false,
+                manual: data.player.manual,
+              },
+            ],
+          });
+          this.publish();
+          return;
+        }
+        const index = players.findIndex((o) => o.id === id);
         if (
-          data.type !== "join" ||
-          !validMember(data.player) ||
-          data.player.id !== id ||
-          this.links.has(id)
+          data.type === "ready" &&
+          status === "lobby" &&
+          typeof data.value === "boolean"
         ) {
+          update({
+            players: players.map((o) =>
+              o.id === id ? { ...o, ready: data.value } : o,
+            ),
+          });
+          this.publish();
+        }
+        if (data.type === "decline" && status === "rematch") {
+          drop();
           conn.close();
           return;
         }
-        if (status !== "lobby" || players.length >= 12) {
-          conn.send({ type: "closed" });
-          return;
-        }
-        clearTimeout(deadline);
-        this.links.set(id, conn);
-        update({
-          players: [
-            ...players,
-            {
-              id,
-              bike: data.player.bike,
-              name: data.player.name,
-              ready: false,
-              manual: data.player.manual,
-            },
-          ],
-        });
-        this.publish();
-        return;
-      }
-      const index = players.findIndex((o) => o.id === id);
-      if (
-        data.type === "ready" &&
-        status === "lobby" &&
-        typeof data.value === "boolean"
-      ) {
-        update({
-          players: players.map((o) =>
-            o.id === id ? { ...o, ready: data.value } : o,
-          ),
-        });
-        this.publish();
-      }
-      if (data.type === "loaded" && this.board) this.loaded.add(id);
-      if (data.type === "input" && this.running && index > 0)
-        this.board?.control(index, data);
-    });
+        if (data.type === "rematch") this.accept(id);
+        if (data.type === "loaded" && this.board) this.loaded.add(id);
+        if (data.type === "input" && this.running && index > 0)
+          this.board?.control(index, data);
+      }),
+    );
     const drop = () => {
       clearTimeout(deadline);
       if (active !== this || this.links.get(id) !== conn) return;
@@ -399,6 +421,7 @@ class Session {
       } else {
         update({ players: players.filter((o) => o.id !== id) });
         this.publish();
+        this.checkVotes();
       }
     };
     conn.on("close", drop);
@@ -412,10 +435,41 @@ class Session {
   }
   publish() {
     const { players, route } = room();
-    this.send({ type: "lobby", players, route });
+    this.links.forEach((c) => {
+      if (c.open)
+        sendRoster(c, {
+          type: "lobby",
+          players,
+          route,
+          rematch: room().status === "rematch",
+        });
+    });
+  }
+  accept(id: string) {
+    if (room().status !== "rematch") return;
+    if (!room().host) {
+      this.server?.send({ type: "rematch" });
+      return;
+    }
+    update({
+      players: room().players.map((p) =>
+        p.id === id ? { ...p, ready: true } : p,
+      ),
+    });
+    this.publish();
+    this.checkVotes();
+  }
+  checkVotes() {
+    if (room().status === "rematch" && room().host) this.begin();
   }
   choose(route: number) {
-    if (!room().host || room().status !== "lobby") return;
+    if (
+      !room().host ||
+      room().status !== "lobby" ||
+      !Number.isInteger(route) ||
+      !routes[route]
+    )
+      return;
     update({
       route,
       players: room().players.map((p) => ({
@@ -449,20 +503,21 @@ class Session {
       ) &&
       Number.isInteger(data.route) &&
       data.route >= 0 &&
-      data.route <= 4
+      !!routes[data.route] &&
+      !!data.rematch === (room().status === "rematch")
     ) {
       clearTimeout(this.timeout);
       update({
         players: data.players,
         route: data.route,
-        status: "lobby",
+        status: data.rematch ? "rematch" : "lobby",
         notice: "",
       });
     }
     if (
       data.type === "start" &&
       !this.view &&
-      room().status === "lobby" &&
+      ["lobby", "rematch"].includes(room().status) &&
       room().players.length >= 2
     )
       this.prepare();
@@ -479,17 +534,20 @@ class Session {
     const { players, route, status, host } = room();
     if (
       !host ||
-      status !== "lobby" ||
+      !["lobby", "rematch"].includes(status) ||
       players.length < 2 ||
       !players.every((p) => p.ready)
     )
       return;
     this.board = new Match(players, route);
-    this.send({ type: "start" });
+    this.send({ type: "start" }, true);
     this.prepare();
   }
   prepare() {
     const { players, route } = room();
+    this.loaded.clear();
+    this.presses = [];
+    this.running = false;
     const me = players.findIndex((o) => o.id === this.me.id);
     const previous = state().data.history.reduce(
       (t, r) =>
@@ -500,7 +558,8 @@ class Session {
     );
     const view = (this.view = raceView(players, me, route, previous));
     view.r.transmit = (k) => {
-      if (this.presses.length < 6) this.presses.push(k);
+      if (["q", "e", "z", "x", "u", "r", "h", ",", "."].includes(k))
+        this.presses.push(k);
     };
     this.last = performance.now();
     update({ status: "racing" });
@@ -517,7 +576,7 @@ class Session {
       if (loaded) return;
       loaded = true;
       requestAnimationFrame(() => {
-        if (active !== this) return;
+        if (active !== this || this.view !== view) return;
         this.loaded.add(this.me.id);
         this.server?.send({ type: "loaded" });
       });
@@ -528,14 +587,16 @@ class Session {
       () => {
         if (active !== this) return;
         const now = performance.now();
-        const data = input(view.r, this.presses.splice(0));
+        const data = input(view.r, this.presses.slice(0, 6));
         if (!this.board) {
           if (now - this.last > 60000) this.fail("Lost contact with the host.");
           else if (
             this.server?.open &&
             this.server.dataChannel.bufferedAmount < 8192
-          )
+          ) {
             this.server.send(data);
+            this.presses.splice(0, 6);
+          }
           return;
         }
         if (this.loaded.size < players.length) {
@@ -546,6 +607,7 @@ class Session {
         }
         this.running = true;
         this.board.control(0, data);
+        this.presses.splice(0, 6);
         acc += Math.min(250, now - clock);
         clock = now;
         while (acc >= 1000 / 60 && !this.board.done) {
@@ -564,15 +626,18 @@ class Session {
     v.receive(snap);
     if (snap.done && v.r.result) {
       clearInterval(this.timer);
+      const { players, host } = room();
+      this.running = false;
+      this.board = undefined;
+      this.view = undefined;
+      update({
+        status: "rematch",
+        players: players
+          .filter((p) => !host || p.id === this.me.id || this.links.has(p.id))
+          .map((p) => ({ ...p, ready: false })),
+      });
       complete(v.r.result);
-      if (!this.board) {
-        leaveRoom();
-        return;
-      }
-      // Give the reliable data channel time to deliver the final standings.
-      window.setTimeout(() => {
-        if (active === this) leaveRoom();
-      }, 1800);
+      if (host) this.publish();
     }
   }
 }

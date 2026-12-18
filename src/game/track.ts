@@ -42,11 +42,12 @@ export class Track {
   police: T.Group[] = [];
   nitro: T.Mesh[] = [];
   sparks: T.Sprite[] = [];
+  mirrorOnly: T.Group[] = [];
   labels: { x: number; y: number; hp: number; name: string }[] = [];
   fresh = true;
   lane = 0;
   lift = 0;
-  rear = new T.PerspectiveCamera(42, 3.4, 0.15, 115);
+  rear = new T.PerspectiveCamera(29, 3.4, 0.15, 115);
   constructor(
     public scene: T.Scene,
     public camera: T.PerspectiveCamera,
@@ -131,12 +132,13 @@ export class Track {
     const view = r.keys.has("v") ? 4 : r.camera,
       first = view === 1;
     this.labels.length = 0;
+    this.mirrorOnly.length = 0;
     const pose = (q: Rider, i: number) => {
       let m = this.mounts[i],
         l = q.prev + (q.s - q.prev) * alpha;
       m.root.visible =
         i === 0 ||
-        (l - s > -13 && l - s < (this.budget ? 82 : this.quality ? 160 : 100));
+        (l - s > -65 && l - s < (this.budget ? 82 : this.quality ? 160 : 100));
       if (
         i > 0 &&
         view !== 4 &&
@@ -144,7 +146,7 @@ export class Track {
         l > s - (first ? 0.26 : view === 2 ? 3.2 : 5.25) &&
         Math.abs(q.x - x) < 0.81
       )
-        m.root.visible = false;
+        this.mirrorOnly.push(m.root);
       if (
         i > 0 &&
         view === 4 &&
@@ -174,10 +176,11 @@ export class Track {
     };
     pose(p, 0);
     r.ai.forEach((q, i) => pose(q, i + 1));
+    for (const root of this.mirrorOnly) root.visible = false;
     let staged = false;
     r.traffic.forEach((q, i) => {
       const g = this.cars[i];
-      g.visible = q.s - s > -18 && q.s - s < (this.budget ? 155 : 270);
+      g.visible = q.s - s > -65 && q.s - s < (this.budget ? 155 : 270);
       // Prepare at most one replacement per frame before it enters view.
       if (!g.visible && (staged || g.userData.id === q.id)) return;
       if (g.userData.id !== q.id) {
@@ -259,10 +262,9 @@ export class Track {
       }
     this.lift += (extra - this.lift) * (extra > this.lift ? 0.59 : follow);
     if (!first) h += this.lift;
-    if (r.wanted) {
-      this.rear.position.copy(xyz(s - 1.1, x, 1.77));
-      this.rear.lookAt(xyz(s - 20, x, 0.95));
-    }
+    const side = [0, -1, 1][r.mirror];
+    this.rear.position.copy(xyz(s - (side ? 0.2 : 1.1), x + side * 0.56, 1.55));
+    this.rear.lookAt(xyz(s - (side ? 10 : 20), x + side * 11, 0.64));
     const eye = xyz(
       s - z,
       first

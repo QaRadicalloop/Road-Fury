@@ -240,12 +240,21 @@ test("multi-touch landscape", async ({ browser }) => {
   });
   await p.waitForFunction(() => window.qa.state().race.player.v > 2);
   expect(await p.evaluate(() => window.qa.state().race.keys.size)).toBe(3);
+  expect(await p.evaluate(() => window.qa.state().race.player.batSide)).toBe(1);
   await shot(p, "mobile");
   await c.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
   });
   await p.waitForFunction(() => !window.qa.state().race.keys.size);
+  const mirror = p.getByRole("button", { name: "Switch mirror" });
+  await expect(mirror).toHaveCount(1);
+  for (const direction of ["Left", "Right", "Rear"]) {
+    await mirror.tap();
+    await expect(mirror).toContainText(direction);
+  }
+  await p.getByRole("button", { name: "Swing bat left" }).tap();
+  await p.waitForFunction(() => window.qa.state().race.player.batSide === -1);
   await p.getByTitle("Pause").tap();
   await p.getByText("Resume").tap();
   const measured = await p.evaluate(async () => {

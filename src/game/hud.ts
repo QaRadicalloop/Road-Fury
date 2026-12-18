@@ -147,8 +147,8 @@ export function hud(track: Track, w: number, h: number) {
   );
   label(String(r.checkpoint), 150, 110, 48);
   label(time(r.elapsed), W / 2, 73, 39, white, "center");
-  rect(W / 2 - 124, 87, 248, 4, "#fffa");
-  rect(W / 2 - 124, 87, 248 * progress, 4, accent);
+  rect(W / 2 - 86, 87, 172, 4, "#fffa");
+  rect(W / 2 - 86, 87, 172 * progress, 4, accent);
   label(
     (Math.max(0, r.to - p.s) / 1000).toFixed(2) + " KM LEFT",
     W / 2,
@@ -182,10 +182,31 @@ export function hud(track: Track, w: number, h: number) {
     let x = ((q.x + 1) * W) / 2,
       y = ((1 - q.y) * H) / 2;
     if (y < 109 || (r.countdown > 0 && Math.abs(x - W * 0.5) < 58)) continue;
-    if (drawn.some(([a, b]) => Math.abs(a - x) < 64 && Math.abs(b - y) < 27))
+    if (
+      drawn.some(
+        ([a, b]) =>
+          Math.abs(a - x) < (r.networkFrame ? 150 : 64) && Math.abs(b - y) < 27,
+      )
+    )
       continue;
     drawn.push([x, y]);
-    label(q.name, x, y, 16, white, "center");
+    c.save();
+    c.beginPath();
+    c.rect(x - 74, y - 20, 148, 25);
+    c.clip();
+    const line = q.name;
+    c.font = 'italic 800 16px "Barlow Condensed",sans-serif';
+    const width = c.measureText(line).width;
+    if (width <= 148) label(line, x, y, 16, white, "center");
+    else {
+      const span = width - 148;
+      const offset = Math.min(
+        span,
+        Math.max(0, ((r.elapsed * 44) % (span + 92)) - 46),
+      );
+      label(line, x - 74 - offset, y, 16);
+    }
+    c.restore();
     rect(x - 26, y + 5, 52, 4, "#191919");
     rect(x - 26, y + 5, q.hp * 0.52, 4, orange);
   }
@@ -237,21 +258,13 @@ export function hud(track: Track, w: number, h: number) {
   dot(...map(p.s), 6, accent);
   const controls = document.querySelector<HTMLElement>(".stunts");
   if (controls) {
-    controls.classList.toggle("pursuit", !!r.wanted && w > 950);
     controls.children[0].classList.toggle("held", r.keys.has("f"));
     controls.children[1].classList.toggle("held", p.lifting);
   }
-  if (r.wanted && w > 950) {
-    c.strokeStyle = r.elapsed % 0.4 > 0.2 ? "#e43438" : "#3389ee";
-    c.lineWidth = 2;
-    c.strokeRect(
-      W * 0.5 - H * 0.165,
-      H * (1 - 0.068 - 0.33 / 3.4),
-      H * 0.33,
-      (H * 0.33) / 3.4,
-    );
-    label("PURSUIT", W * 0.5, H * 0.969, 16, white, "center");
-  }
+  const mirror = document.querySelector(".mirrorSwitch span");
+  const caption =
+    ["Rear", "Left", "Right"][r.mirror] + (touch ? "  ↻" : " · M");
+  if (mirror && mirror.textContent !== caption) mirror.textContent = caption;
   const msg =
     r.countdown > 0
       ? String(Math.ceil(r.countdown))

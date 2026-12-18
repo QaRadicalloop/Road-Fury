@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ArrowRight, Copy, Download, Upload, Flag } from "lucide-react";
 import { bikes } from "./game/config";
-import { routes } from "./game/tour";
+import { routes, profile } from "./game/tour";
 import { useStore, persist, go } from "./game/store";
 import {
   connectRoom,
@@ -12,14 +12,90 @@ import {
   invite,
   chooseRoute,
   codeOK,
+  voteRematch,
 } from "./game/room";
 import { backup, restore } from "./game/backup";
 
+const outlines = routes.map((_, i) =>
+  profile(i)
+    .map(([x, y]) => Math.round(x) + "," + Math.round(y))
+    .join(" "),
+);
+function MapPicker({
+  route,
+  choose,
+}: {
+  route: number;
+  choose?: (n: number) => void;
+}) {
+  return (
+    <section className="mapPicker" aria-label="Map selection">
+      <h3>{choose ? "Select map" : "Host map"}</h3>
+      <div>
+        {routes.map((r, i) =>
+          choose || i === route ? (
+            <button
+              key={i}
+              type="button"
+              disabled={!choose}
+              aria-pressed={route === i}
+              onClick={() => choose?.(i)}
+            >
+              <svg viewBox="0 -40 500 220" aria-hidden="true">
+                <polyline
+                  points={outlines[i]}
+                  stroke="currentColor"
+                  strokeWidth="9"
+                  fill="none"
+                />
+              </svg>
+              {r.name}
+              <small>{(r.to - r.from) / 1000} km</small>
+            </button>
+          ) : null,
+        )}
+      </div>
+    </section>
+  );
+}
+export function Rematch() {
+  const { id, players, status, notice, route, host } = useRoom();
+  if (status !== "rematch")
+    return <p role="status">{notice || "Room closed"}</p>;
+  const accepted = players.filter((p) => p.ready);
+  const voted = accepted.some((p) => p.id === id);
+  return (
+    <section className="returnRace">
+      <h3>Rematch · {routes[route].name}</h3>
+      <div role="status">
+        {players.length < 2
+          ? "No other riders remain."
+          : accepted.length +
+            " / " +
+            players.length +
+            " accepted · Starts when everyone accepts"}
+      </div>
+      <div className="mp-actions">
+        <button
+          className="primary"
+          disabled={voted || players.length < 2}
+          onClick={() => voteRematch(true)}
+        >
+          {voted ? "Accepted" : "Rematch"}
+        </button>
+        <button onClick={() => voteRematch(false)}>
+          {host ? "Decline & close room" : "Decline"}
+        </button>
+      </div>
+    </section>
+  );
+}
 export function Online() {
   const { data, preparingRace } = useStore();
   const { code, status, id, host, players, notice, route } = useRoom();
   const [name, setName] = useState("");
   const [entry, setEntry] = useState(code);
+  const [map, pick] = useState(0);
   const [bike, setBike] = useState(data.selected);
   const [msg, setMsg] = useState("");
   const [joining, join] = useState(!!code);
@@ -56,19 +132,16 @@ export function Online() {
             onSubmit={(e) => {
               e.preventDefault();
               setMsg("");
-              connectRoom(name, bike, joining ? entry : "");
+              connectRoom(name, bike, joining ? entry : "", map);
             }}
           >
             <label>
               Rider name
               <input
                 required
-                maxLength={14}
                 placeholder="Your nickname"
                 value={name}
-                onChange={(e) =>
-                  setName(e.target.value.replace(/[^a-zA-Z0-9 _-]/g, ""))
-                }
+                onChange={(e) => setName(e.target.value)}
               />
             </label>
             <label>
@@ -84,6 +157,7 @@ export function Online() {
                 ))}
               </select>
             </label>
+            {!joining && <MapPicker route={map} choose={pick} />}
             {joining && (
               <label>
                 Room code
@@ -139,23 +213,7 @@ export function Online() {
             </button>
             <button onClick={() => copy(invite())}>Copy link</button>
           </div>
-          <label>
-            Route{" "}
-            {host ? (
-              <select
-                value={route}
-                onChange={(e) => chooseRoute(+e.target.value)}
-              >
-                {routes.map((r, i) => (
-                  <option key={i} value={i}>
-                    {r.name} · {(r.to - r.from) / 1000} km
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <b>{routes[route].name}</b>
-            )}
-          </label>
+          <MapPicker route={route} choose={host ? chooseRoute : undefined} />
           <h3>Riders · {players.length} / 12</h3>
           {players.map((p, i) => (
             <div key={p.id} className="mp-rider">
