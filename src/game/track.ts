@@ -26,7 +26,11 @@ function align(
   bike = false,
 ) {
   const a = road(s);
-  o.position.copy(xyz(s, x, 0.012));
+  o.position.set(
+    a.c.x + x * Math.cos(a.angle),
+    a.c.y + 0.012 + x * a.bank,
+    a.c.z - x * Math.sin(a.angle),
+  );
   o.rotation.set(a.grade, a.angle, a.bank, "YXZ");
   if (reverse) o.rotateY(Math.PI);
   if (bike) o.rotateY(Math.PI / 2);
@@ -34,6 +38,8 @@ function align(
 export class Track {
   group = new T.Group();
   mounts: Mount[];
+  private roots: T.Object3D[] = [];
+  private beacons: { red: T.Object3D; blue: T.Object3D }[] = [];
   rigs: RigInstances[] = [];
   simple: T.Mesh[] = [];
   budget = false;
@@ -79,6 +85,7 @@ export class Track {
       ),
     ];
     this.mounts.forEach((m, i) => {
+      this.roots.push(m.root);
       this.group.add(m.root);
       if (i) {
         const mesh = distant(m);
@@ -95,6 +102,10 @@ export class Track {
     });
     for (let i = 0; i < 2; i++) {
       const g = car({ ...vehicle(0, 0), k: i ? 6 : 1, w: 1, len: 2.3 }, true);
+      this.beacons.push({
+        red: g.getObjectByName("red")!,
+        blue: g.getObjectByName("blue")!,
+      });
       this.police.push(g);
       this.group.add(g);
       const o = new T.Mesh(
@@ -155,7 +166,9 @@ export class Track {
       s = p.prev + (p.s - p.prev) * alpha,
       x = p.px + (p.x - p.px) * alpha;
     const a = road(s);
-    this.world.frame(s, r.elapsed, this.budget);
+    // Spread the same work over the full 120 m approach on slower devices.
+    const stagingMs = settings.adaptive && dt > 0.018 && p.v < 60 ? 0.35 : 0.9;
+    this.world.frame(s, r.elapsed, this.budget, stagingMs);
     sun.target.position.copy(a.c);
 
     const view = clip ? 0 : r.keys.has("v") ? 4 : r.camera,
@@ -228,8 +241,8 @@ export class Track {
       o.visible = r.wanted > i;
       if (!o.visible) return;
       align(o, r.cops[i].s, r.cops[i].x);
-      o.getObjectByName("red")!.visible = r.elapsed % 0.35 < 0.18;
-      o.getObjectByName("blue")!.visible = r.elapsed % 0.35 >= 0.18;
+      this.beacons[i].red.visible = r.elapsed % 0.35 < 0.18;
+      this.beacons[i].blue.visible = r.elapsed % 0.35 >= 0.18;
     });
     this.nitro.forEach((o) => (o.visible = false));
     let n = 0;
@@ -240,14 +253,14 @@ export class Track {
         o.position.copy(xyz(b.s, b.x, 1));
         o.rotation.y = r.elapsed * 3;
       }
+    const spark = p.hit > 0,
+      smoke =
+        Math.abs(p.slide) > 0.14 ||
+        p.health < 32 ||
+        (p.braking > 0.85 && p.v > 9) ||
+        Math.abs(x) > width(s),
+      boost = p.boost;
     this.sparks.forEach((o, i) => {
-      let spark = p.hit > 0,
-        smoke =
-          Math.abs(p.slide) > 0.14 ||
-          p.health < 32 ||
-          (p.braking > 0.85 && p.v > 9) ||
-          Math.abs(x) > width(s),
-        boost = p.boost;
       o.visible = !clip && (spark || smoke || boost || i < 4);
       if (!o.visible) return;
       let t = (i * 0.083 + r.elapsed * (spark ? 2.5 : 1.7)) % 1;
@@ -285,12 +298,9 @@ export class Track {
           : 1.62 + speed * 0.22;
     let extra = 0;
     if (!first)
-      for (let q of [...r.traffic, ...r.ai, ...r.cops.slice(0, r.wanted)]) {
-        if ("k" in q && q.s < s && s - q.s < z + 2 && Math.abs(q.x - x) < 1.4)
-          extra = Math.max(
-            extra,
-            ("k" in q && q.k >= 2 && q.k <= 3 ? 5.02 : 3.3) - h,
-          );
+      for (const q of r.traffic) {
+        if (q.s < s && s - q.s < z + 2 && Math.abs(q.x - x) < 1.4)
+          extra = Math.max(extra, (q.k >= 2 && q.k <= 3 ? 5.02 : 3.3) - h);
       }
     this.lift += (extra - this.lift) * (extra > this.lift ? 0.59 : follow);
     if (!first) h += this.lift;
@@ -365,7 +375,7 @@ export class Track {
       s,
       r.elapsed + 3 - r.countdown,
       p.v,
-      this.mounts.map((m) => m.root),
+      this.roots,
       p.braking,
     );
     c.updateProjectionMatrix();

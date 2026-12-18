@@ -177,7 +177,9 @@ export class Race {
   }
   get rank() {
     if (this.position) return this.position;
-    return 1 + this.ai.filter((q) => q.s > this.player.s || q.finished).length;
+    let rank = 1;
+    for (const q of this.ai) if (q.s > this.player.s || q.finished) rank++;
+    return rank;
   }
   message(s: string) {
     this.msg = s;
@@ -492,8 +494,9 @@ export class Race {
     this.msgTime -= step;
     this.penalty = Math.max(0, this.penalty - step);
     trafficTick(this.traffic, p.s, this.elapsed);
-    for (let q of [p, ...this.ai]) {
-      if (q !== p && this.event.mode === "online") continue;
+    const count = this.event.mode === "online" ? 0 : this.ai.length;
+    for (let index = -1; index < count; index++) {
+      const q = index < 0 ? p : this.ai[index];
       tickRider(q);
       if (q === p) this.advanceSwing(step);
       if (q.crash > 0) {
@@ -554,7 +557,9 @@ export class Race {
           this.message("Nitro +2s");
           this.fx("go");
         }
-      for (let o of [...this.ai, ...this.traffic]) {
+      for (let i = 0; i < this.ai.length + this.traffic.length; i++) {
+        const o =
+          i < this.ai.length ? this.ai[i] : this.traffic[i - this.ai.length];
         if (!o.passed && p.s > o.s && (!("dir" in o) || o.dir === 1)) {
           o.passed = true;
           if (this.elapsed - this.lastDamage > 1 && Math.abs(o.x - p.x) < 5.5) {

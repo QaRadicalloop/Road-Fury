@@ -120,7 +120,14 @@ export function roadFinish(m: T.MeshStandardMaterial) {
   return m;
 }
 
+const blueSky = new T.Color(0xb7d7ef),
+  rainSky = new T.Color(0x8292a4),
+  dayFill = new T.Color(0xe8f6ff),
+  daySun = new T.Color(0xfff5dc),
+  rainSun = new T.Color(0xd0d9ff);
 export class Weather {
+  private scratch = new T.Vector3();
+  private rainSeeds: Float64Array;
   sky: T.Mesh<T.SphereGeometry, T.ShaderMaterial>;
   drops: T.LineSegments<T.BufferGeometry, T.LineBasicMaterial>;
   fill = new T.HemisphereLight();
@@ -171,6 +178,13 @@ export class Weather {
         depthWrite: false,
       }),
     );
+    // Random offsets are constant for the lifetime of each streak.
+    this.rainSeeds = new Float64Array((700 + quality * 440) * 3);
+    for (let i = 0, k = 0; i < this.rainSeeds.length; i += 3, k += 2) {
+      this.rainSeeds[i] = hash(k) * 26;
+      this.rainSeeds[i + 1] = hash(k + 41) * 11;
+      this.rainSeeds[i + 2] = hash(k + 29) * 26;
+    }
     this.drops.geometry.setAttribute(
       "position",
       new T.BufferAttribute(
@@ -213,26 +227,20 @@ export class Weather {
     const { rain, wet, storm, day, tunnel } = forecast(mode, s, t);
     this.sky.position.copy(c.position);
     scene.fog = this.fog;
-    this.fog.color
-      .set(0xcf9875)
-      .lerp(new T.Color(0xb7d7ef), day)
-      .lerp(new T.Color(0x8292a4), storm);
+    this.fog.color.set(0xcf9875).lerp(blueSky, day).lerp(rainSky, storm);
     this.fog.density = 0.00475 + storm * 0.009;
     skyUniforms.uCity.value = 1 - smooth((s - 1540) / 470);
     skyUniforms.uTime.value = t;
     skyUniforms.uWet.value = wet * (1 + skyUniforms.uCity.value * 0.52);
     skyUniforms.uDay.value = day;
     skyUniforms.uStorm.value = storm;
-    this.fill.color.set(0xd7ddff).lerp(new T.Color(0xe8f6ff), day);
+    this.fill.color.set(0xd7ddff).lerp(dayFill, day);
     this.fill.groundColor.set(0x594640);
     this.fill.intensity = tunnel ? 0.16 : 0.63 + day * 0.24 + storm * 0.58;
-    sun.color
-      .set(0xffb86a)
-      .lerp(new T.Color(0xfff5dc), day)
-      .lerp(new T.Color(0xd0d9ff), storm);
+    sun.color.set(0xffb86a).lerp(daySun, day).lerp(rainSun, storm);
     sun.position
       .copy(sun.target.position)
-      .add(new T.Vector3(17 - 37 * day, 19 + 18 * day, -39));
+      .add(this.scratch.set(17 - 37 * day, 19 + 18 * day, -39));
     sun.intensity = tunnel ? 0.12 : (3.52 + day * 0.32) * (1 - 0.91 * storm);
     scene.environmentIntensity = tunnel
       ? 0.32
@@ -244,10 +252,10 @@ export class Weather {
       ) as T.BufferAttribute;
       this.drops.position.copy(c.position);
       this.drops.material.opacity = 0.31 * rain;
-      for (let k = 0; k < a.count; k += 2) {
-        const x = ((hash(k) * 26 + t * 1.24) % 26) - 13,
-          y = (hash(k + 41) * 11 + t * 14) % 11,
-          z = ((hash(k + 29) * 26 + s) % 26) - 13;
+      for (let k = 0, i = 0; k < a.count; k += 2, i += 3) {
+        const x = ((this.rainSeeds[i] + t * 1.24) % 26) - 13,
+          y = (this.rainSeeds[i + 1] + t * 14) % 11,
+          z = ((this.rainSeeds[i + 2] + s) % 26) - 13;
         a.setXYZ(k, x, 8 - y, z);
         a.setXYZ(k + 1, x + 0.02, 7.74 - y, z + 0.009 * v);
       }
@@ -263,11 +271,12 @@ export class Weather {
         if (!obj.visible || obj.position.distanceTo(c.position) > 36) continue;
         for (let j = 0; j < (obj === bikes[0] ? 20 : 10) && n < a.count; j++) {
           const u = (hash(n + 41) + t * 1.8) % 1;
-          const p = new T.Vector3(
-            -0.93 - u * 1.56,
-            0.08 + u * hash(n + 3) * 0.72,
-            (hash(n + 5) - 0.5) * u * 1.5,
-          )
+          const p = this.scratch
+            .set(
+              -0.93 - u * 1.56,
+              0.08 + u * hash(n + 3) * 0.72,
+              (hash(n + 5) - 0.5) * u * 1.5,
+            )
             .applyQuaternion(obj.quaternion)
             .add(obj.position);
           a.setXYZ(n++, p.x, p.y, p.z);

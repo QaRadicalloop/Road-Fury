@@ -13,14 +13,16 @@ export const kinds = [
 export function vehicle(i: number, s: number) {
   const k = Math.floor(hash(i + 32) * 7),
     lane = Math.floor(hash(i + 7) * 4),
-    dir = lane < 2 ? 1 : -1;
+    dir = lane < 2 ? 1 : -1,
+    cruise = dir * (10 + hash(i + 11) * 9);
   return {
     id: i,
     s,
     x: (lane - 1.5) * 3.5,
     lane,
     dir,
-    v: dir * (10 + hash(i + 11) * 9),
+    cruise,
+    v: cruise,
     k,
     w: [0.89, 1, 1.13, 1.18, 0.68, 0.32, 0.35][k],
     len: [2.1, 2.3, 3.8, 5, 1.4, 0.88, 0.91][k],
@@ -44,19 +46,16 @@ export function trafficTick(cars: Vehicle[], s: number, elapsed: number) {
         b.s += 14;
       Object.assign(a, b);
     }
-    const ahead = cars.find(
-      (c) =>
-        c !== a &&
-        c.lane === a.lane &&
-        (c.s - a.s) * a.dir > 0 &&
-        (c.s - a.s) * a.dir < 30,
-    );
-    a.v += clamp(
-      (ahead ? ahead.v - a.dir * 1.5 : a.dir * (10 + hash(a.id + 11) * 9)) -
-        a.v,
-      -0.1,
-      0.1,
-    );
+    let ahead: Vehicle | undefined;
+    for (const c of cars) {
+      if (c === a || c.lane !== a.lane) continue;
+      const gap = (c.s - a.s) * a.dir;
+      if (gap > 0 && gap < 30) {
+        ahead = c;
+        break;
+      }
+    }
+    a.v += clamp((ahead ? ahead.v - a.dir * 1.5 : a.cruise) - a.v, -0.1, 0.1);
     a.s += a.v * step;
   }
 }

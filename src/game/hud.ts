@@ -8,6 +8,18 @@ const orange = "#ff561b",
 // Reuse the vignette, fixed typography and course trace at native HUD resolution.
 let backing: HTMLCanvasElement | undefined,
   layout = "";
+// One native-pixel tile per dashboard position. Only changing values
+// need another text layout and shadow blur. Never cache arbitrary names.
+const tiles = new Map<
+  number,
+  {
+    image: HTMLCanvasElement;
+    text: string;
+    color: string;
+    left: number;
+    top: number;
+  }
+>();
 export function hud(track: Track, w: number, h: number) {
   let cv = document.getElementById("hud") as HTMLCanvasElement;
   if (!cv) return;
@@ -40,6 +52,45 @@ export function hud(track: Track, w: number, h: number) {
     c.shadowColor = "#000";
     c.fillText(s, x, y);
     c.shadowBlur = 0;
+  }
+  function gauge(
+    text: string,
+    x: number,
+    y: number,
+    size: number,
+    color = white,
+    align: CanvasTextAlign = "left",
+  ) {
+    const key = x + 4096 * y;
+    let tile = tiles.get(key);
+    const ratio = d * scale;
+    if (!tile || tile.text !== text || tile.color !== color) {
+      c.font = "italic 800 " + size + 'px "Barlow Condensed",sans-serif';
+      c.textAlign = align;
+      const bounds = c.measureText(text);
+      // Keep fractional glyph placement, with enough margin for the shadow.
+      const left = Math.floor((x - bounds.actualBoundingBoxLeft) * ratio) - 16;
+      const top = Math.floor((y - bounds.actualBoundingBoxAscent) * ratio) - 16;
+      const width =
+        Math.ceil((x + bounds.actualBoundingBoxRight) * ratio) - left + 16;
+      const height =
+        Math.ceil((y + bounds.actualBoundingBoxDescent) * ratio) - top + 16;
+      const image = tile?.image ?? document.createElement("canvas");
+      if (!tile || image.width < width) image.width = width;
+      if (!tile || image.height < height) image.height = height;
+      const live = c;
+      c = image.getContext("2d")!;
+      c.resetTransform();
+      c.clearRect(0, 0, image.width, image.height);
+      c.setTransform(ratio, 0, 0, ratio, -left, -top);
+      label(text, x, y, size, color, align);
+      c = live;
+      tile = { image, text, color, left, top };
+      tiles.set(key, tile);
+    }
+    c.resetTransform();
+    c.drawImage(tile.image, tile.left, tile.top);
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
   function rect(x: number, y: number, w: number, h: number, col: string) {
     c.fillStyle = col;
@@ -82,6 +133,7 @@ export function hud(track: Track, w: number, h: number) {
   ].join();
   if (!backing || layout !== key) {
     layout = key;
+    tiles.clear();
     backing ??= document.createElement("canvas");
     backing.width = cv.width;
     backing.height = cv.height;
@@ -138,18 +190,18 @@ export function hud(track: Track, w: number, h: number) {
       c.stroke();
     }
   const progress = Math.min(1, (p.s - r.from) / (r.to - r.from));
-  label(
+  gauge(
     solo ? "SOLO" : String(r.rank).padStart(2, "0"),
     30,
     110,
     solo ? 32 : 52,
     accent,
   );
-  label(String(r.checkpoint), 150, 110, 48);
+  gauge(String(r.checkpoint), 150, 110, 48);
   label(time(r.elapsed), W / 2, 73, 39, white, "center");
   rect(W / 2 - 86, 87, 172, 4, "#fffa");
   rect(W / 2 - 86, 87, 172 * progress, 4, accent);
-  label(
+  gauge(
     (Math.max(0, r.to - p.s) / 1000).toFixed(2) + " KM LEFT",
     W / 2,
     113,
@@ -157,7 +209,7 @@ export function hud(track: Track, w: number, h: number) {
     white,
     "center",
   );
-  label(
+  gauge(
     "★".repeat(r.wanted) + "☆".repeat(3 - r.wanted),
     W - 38,
     103,
@@ -166,7 +218,7 @@ export function hud(track: Track, w: number, h: number) {
     "right",
   );
   if (!solo)
-    label(
+    gauge(
       "◉ " +
         Math.round(
           ((r.hits * 25 + r.passes * 20) * (r.to - r.from)) / distance,
@@ -211,7 +263,7 @@ export function hud(track: Track, w: number, h: number) {
     rect(x - 26, y + 5, q.hp * 0.52, 4, orange);
   }
 
-  label(
+  gauge(
     Math.round((12000 * r.rpm) / 100) * 100 + " RPM",
     right - 216,
     y - 87,
@@ -226,7 +278,7 @@ export function hud(track: Track, w: number, h: number) {
       i / 23 <= r.rpm ? (i >= 20 ? orange : accent) : "#fff4",
     );
   }
-  label(
+  gauge(
     String(Math.round(p.v * 3.6)).padStart(3, "0"),
     right - 59,
     y,
@@ -235,7 +287,7 @@ export function hud(track: Track, w: number, h: number) {
     "right",
   );
   rect(right - 48, y - 66, 47, 35, accent);
-  label(String(r.gear), right - 25, y - 39, 30, "#101824", "center");
+  gauge(String(r.gear), right - 25, y - 39, 30, "#101824", "center");
 
   for (let i = 0; i < 20; i++)
     rect(
@@ -246,11 +298,11 @@ export function hud(track: Track, w: number, h: number) {
       i / 20 < p.nitro / 5 ? aqua : "#ffffff4a",
     );
 
-  label(Math.round(p.nitro * 20) + "%", right, y + 49, 19, white, "right");
+  gauge(Math.round(p.nitro * 20) + "%", right, y + 49, 19, white, "right");
 
   rect(mx + 30, H - 44, 154, 10, dark);
   rect(mx + 30, H - 44, p.health * 1.54, 10, p.health < 32 ? orange : accent);
-  label(sections[sector(p.s)].toUpperCase(), mx, H - 63, 19, white);
+  gauge(sections[sector(p.s)].toUpperCase(), mx, H - 63, 19, white);
   for (const q of r.ai) dot(...map(q.s), 4, aqua);
   for (const q of r.cops.slice(0, r.wanted)) dot(...map(q.s), 4, orange);
   dot(...map(r.to), 5, white);

@@ -23,8 +23,7 @@ class Director {
   frames = 0;
   sum = 0;
   fps = 0;
-  factor = 1;
-  budget = false;
+  warmup = false;
   idle = 0;
   lastQuality = -1;
   last = "";
@@ -73,6 +72,7 @@ class Director {
       this.acc = 0;
       this.sum = this.frames = 0;
       r.fx = effect;
+      this.warmup = true;
     } else if (!r && !this.display) {
       this.track?.dispose();
       this.track = undefined;
@@ -104,7 +104,7 @@ class Director {
           return;
         }
       }
-      this.track.budget = quality === 0 || (s.adaptive && this.budget);
+      this.track.budget = quality === 0;
       this.track.frame(dt, this.acc / step);
       if (playing && !r.celebration && !r.demo) hud(this.track, w, h);
     } else this.display?.frame(dt);
@@ -115,31 +115,12 @@ class Director {
     if (this.sum >= 1) {
       this.fps = Math.round(this.frames / this.sum);
       if (fps) fps.textContent = this.fps + " FPS";
-      if (playing && this.fps < 35) this.budget = true;
-      if (playing && this.fps > 53) this.budget = false;
-      if (s.adaptive && playing)
-        this.factor = Math.max(
-          0.6,
-          Math.min(
-            1,
-            this.factor +
-              (this.fps < 26
-                ? -0.16
-                : this.fps < 38
-                  ? -0.07
-                  : this.fps > 56
-                    ? 0.04
-                    : 0),
-          ),
-        );
       this.frames = this.sum = 0;
     }
     let pixel = Math.max(
       0.45,
-      ((Math.min(devicePixelRatio, [0.78, 1, 1.35, 2][quality]) *
-        s.resolution) /
-        100) *
-        (s.adaptive && playing ? this.factor : 1),
+      (Math.min(devicePixelRatio, [0.78, 1, 1.35, 2][quality]) * s.resolution) /
+        100,
     );
     let sig = [w, h, quality, !!r, pixel].join();
     if (sig !== this.last) {
@@ -181,6 +162,16 @@ class Director {
           new UnrealBloomPass(new T.Vector2(w, h), 0.17, 0.34, 1.14),
         );
         post.addPass(new OutputPass());
+      }
+    }
+    // Compile the first distance transition before anyone leaves the grid.
+    if (this.warmup && this.track) {
+      this.warmup = false;
+      const distant = this.track.simple[1];
+      if (distant) gl.compile(distant, camera, scene);
+      if (playing && !r?.demo) {
+        this.mirror ??= new Mirror(gl);
+        this.mirror.prepare(this.track, gl);
       }
     }
     mix();

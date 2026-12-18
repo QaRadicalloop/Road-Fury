@@ -105,6 +105,12 @@ export function effect(k: string, x = 0) {
   } else if (k === "shift") sound(95, 0.106, 0.22, fx, "noise");
   else sound(k === "go" ? 970 : 623, 0.22, 0.24, fx);
 }
+const targets = new WeakMap<AudioParam, number>();
+function target(param: AudioParam, value: number, t: number, tau: number) {
+  if (targets.get(param) === value) return;
+  targets.set(param, value);
+  param.setTargetAtTime(value, t, tau);
+}
 export function mix() {
   if (!ctx) return;
   const {
@@ -114,7 +120,7 @@ export function mix() {
     } = state(),
     t = ctx.currentTime,
     active = r && !r.celebration && page === "race";
-  const gain = (b: GainNode, n: number) => b.gain.setTargetAtTime(n, t, 0.042);
+  const gain = (b: GainNode, n: number) => target(b.gain, n, t, 0.042);
   gain(master, s.mute ? 0 : s.master * 0.009);
   gain(fx, s.effects * 0.009);
   gain(music, s.music * 0.006);
@@ -128,10 +134,11 @@ export function mix() {
       : 0,
   );
   gain(police, active && r.wanted ? 0.11 : 0);
-  siren.frequency.value = 847 + Math.sin(t * 8) * 269;
+  if (active && r.wanted) siren.frequency.value = 847 + Math.sin(t * 8) * 269;
   if (active) {
     pistons.forEach((o, i) =>
-      o.frequency.setTargetAtTime(
+      target(
+        o.frequency,
         (32 + r.rpm * [82, 145, 202, 252][r.bike]) *
           [1, 2.014, 3 + r.bike * 0.25][i],
         t,

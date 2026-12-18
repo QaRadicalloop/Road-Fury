@@ -543,7 +543,7 @@ function Preferences() {
           {choice("quality", "Preset", qualities)}
           {choice("weather", "Weather", weatherNames)}
           {range("resolution", "Resolution scale", 50, 150)}
-          {toggle("adaptive", "Adaptive resolution")}
+          {toggle("adaptive", "Adaptive scenery scheduling")}
           {toggle("fps", "Show FPS")}
         </>
       )}

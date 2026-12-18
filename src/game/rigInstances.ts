@@ -3,8 +3,35 @@ import * as T from "three";
 // Keep the authored hierarchy for animation. Submit repeated pieces in suit
 // space, avoiding subtraction of large world coordinates at the end of the pass.
 export class RigInstances {
-  private sets: { parts: T.Mesh[]; mesh: T.InstancedMesh }[] = [];
-  private matrix = new T.Matrix4();
+  private sets: {
+    parts: T.Mesh[];
+    indices: number[];
+    mesh: T.InstancedMesh;
+  }[] = [];
+  // Shared parents (helmet, torso, gloves) only need one local transform
+  // per pose, even when many different material batches reference them.
+  private nodes: {
+    part: T.Object3D;
+    parent: number;
+    matrix: T.Matrix4;
+    visible: boolean;
+  }[] = [];
+  private indices = new Map<T.Object3D, number>();
+  private register(part: T.Object3D): number {
+    if (part === this.root) return -1;
+    const known = this.indices.get(part);
+    if (known !== undefined) return known;
+    const parent = this.register(part.parent!);
+    const index =
+      this.nodes.push({
+        part,
+        parent,
+        matrix: new T.Matrix4(),
+        visible: true,
+      }) - 1;
+    this.indices.set(part, index);
+    return index;
+  }
   constructor(private root: T.Group) {
     const sets = new Map<string, T.Mesh[]>();
     root.traverse((o) => {
@@ -36,22 +63,30 @@ export class RigInstances {
       mesh.receiveShadow = first.receiveShadow;
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       for (const part of parts) part.layers.disableAll();
-      this.sets.push({ parts, mesh });
+      this.sets.push({
+        parts,
+        mesh,
+        indices: parts.map((p) => this.register(p)),
+      });
       root.add(mesh);
     }
+    this.indices.clear();
   }
   sync() {
-    for (const { mesh, parts } of this.sets) {
+    for (const node of this.nodes) {
+      const { part, parent, matrix } = node;
+      const base = parent < 0 ? undefined : this.nodes[parent];
+      node.visible = part.visible && (!base || base.visible);
+      if (!node.visible) continue;
+      if (part.matrixAutoUpdate) part.updateMatrix();
+      if (base) matrix.multiplyMatrices(base.matrix, part.matrix);
+      else matrix.copy(part.matrix);
+    }
+    for (const { mesh, indices } of this.sets) {
       let n = 0;
-      for (const part of parts) {
-        this.matrix.identity();
-        let o: T.Object3D = part;
-        while (o !== this.root && o.visible) {
-          if (o.matrixAutoUpdate) o.updateMatrix();
-          this.matrix.premultiply(o.matrix);
-          o = o.parent!;
-        }
-        if (o === this.root) mesh.setMatrixAt(n++, this.matrix);
+      for (const index of indices) {
+        const node = this.nodes[index];
+        if (node.visible) mesh.setMatrixAt(n++, node.matrix);
       }
       mesh.visible = n > 0;
       mesh.count = n;

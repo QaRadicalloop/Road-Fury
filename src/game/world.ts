@@ -718,7 +718,7 @@ export class World {
   // Five visible slots plus a staging slot. Only the slot that has left
   // the active range can be reused. A jump or reset fills missing slots immediately.
   jobs = new Map<Chunk, Generator<void>>();
-  frame(s: number, t: number, budget = false) {
+  frame(s: number, t: number, budget = false, stagingMs = 0.9) {
     wind.value = t;
     const i = Math.floor(s / 120);
     for (let j = i - 1; j <= i + 4; j++) {
@@ -737,7 +737,8 @@ export class World {
         job.next();
         continue;
       }
-      const deadline = performance.now() + 0.9;
+      // Only the extra, not-yet-visible slot may yield to a busy frame.
+      const deadline = performance.now() + stagingMs;
       do {
         if (job.next().done) {
           this.jobs.delete(chunk);

@@ -106,9 +106,12 @@ export class Match {
   }
   private sync() {
     for (const r of this.races) {
-      let k = 0;
+      let k = 0,
+        position = 1;
       for (const other of this.races) {
         if (other === r) continue;
+        if (other.result ? other.result.rank > 0 : other.player.s > r.player.s)
+          position++;
         const o = r.ai[k++];
         Object.assign(o, other.player);
         if (other.result) {
@@ -117,13 +120,7 @@ export class Match {
           o.passed = true;
         }
       }
-      r.position =
-        r.result?.rank ||
-        1 +
-          this.races.filter(
-            (q) =>
-              q !== r && (q.result ? !!q.result.rank : q.player.s > r.player.s),
-          ).length;
+      r.position = r.result?.rank || position;
     }
   }
   control(i: number, data: ReturnType<typeof input>) {

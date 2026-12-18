@@ -20,7 +20,7 @@ const key = (k: string) =>
 export function bind() {
   window.addEventListener("pointerdown", unlock);
   window.addEventListener("keydown", (e) => {
-    unlock();
+    if (!e.repeat) void unlock();
     const { page, race } = state(),
       k = key(e.key.toLowerCase());
     if (k === "escape" && !e.repeat) {

@@ -564,6 +564,7 @@ export class Suit {
   torso = new T.Group();
   head = new T.Group();
   sides: T.Mesh[][] = [];
+  private joints = Array.from({ length: 6 }, () => [0, 0, 0]);
   constructor(
     public color: number,
     public num: number,
@@ -742,20 +743,27 @@ export class Suit {
     this.head.rotation.set(-lean * 0.89, -inside * 0.21, tilt - 0.087, "ZYX");
     this.torso.updateMatrix();
     const fit = this.look?.character ? 0.91 : 1;
+    const [shoulder, hand, elbow, knee, foot, hip] = this.joints;
+    function joint(v: number[], x: number, y: number, z: number) {
+      v[0] = x;
+      v[1] = y;
+      v[2] = z;
+    }
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1,
         m = this.sides[i],
         p = attack === s ? amount : 0,
         k = attack === s * 2 ? amount : 0;
-      const shoulder = tmp
+      tmp
         .set(0, 0.377, 0.202 * s * fit)
         .applyMatrix4(this.torso.matrix)
-        .toArray();
-      const hand = [
+        .toArray(shoulder);
+      joint(
+        hand,
         0.335 - p * 0.36,
         bar - h + p * 0.36,
         s * (0.307 + p * 0.54) - shift,
-      ];
+      );
       if (s === batSide) {
         this.bat.visible = !win && !fall;
         this.bat.position.fromArray(hand);
@@ -777,21 +785,24 @@ export class Suit {
       }
       const { open, height, width, offset } = kneePose(lean, s, lift);
       const outside = load - open;
-      const elbow = [
+      joint(
+        elbow,
         (shoulder[0] + hand[0]) * 0.5 - 0.163 + outside * 0.092,
         (shoulder[1] + hand[1]) * 0.5 - 0.084 - open * 0.093 + outside * 0.054,
         s * (0.318 + p * 0.23 + open * 0.03 - outside * 0.041) - shift * 0.39,
-      ];
-      const knee = [
+      );
+      joint(
+        knee,
         0.041 - open * 0.106 - outside * 0.041,
         height - h + k * 0.33 + outside * 0.045,
         s * (width + k * 0.235) - shift,
-      ];
-      const foot = [
+      );
+      joint(
+        foot,
         -0.231 + k * 0.26,
         0.378 - h + k * (0.258 + open * 0.37),
         s * (0.214 + k * 0.638 - open * 0.009) - shift,
-      ];
+      );
       function segment(j: number, a: number[], b: number[], rad: number) {
         dir.fromArray(a).sub(tmp.fromArray(b));
         const length = dir.length();
@@ -801,7 +812,8 @@ export class Suit {
       }
       segment(0, shoulder, elbow, 0.085);
       segment(1, elbow, hand, 0.073);
-      segment(2, [-0.295, 0.021, s * 0.096], knee, 0.107);
+      joint(hip, -0.295, 0.021, s * 0.096);
+      segment(2, hip, knee, 0.107);
       segment(3, knee, foot, 0.082);
       m[4].position.fromArray(hand);
       m[5].position.fromArray(foot);
